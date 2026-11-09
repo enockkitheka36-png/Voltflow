@@ -8,6 +8,7 @@ import ResidentialEvPlanner from "./components/ResidentialEvPlanner.jsx";
 import ImpactEquivalents from "./components/ImpactEquivalents.jsx";
 import InstalledAssetRegister from "./components/InstalledAssetRegister.jsx";
 import { countSitePhotos } from "./utils/sitePhotos.js";
+import { estimateLoadsFromBill } from "./utils/billEstimate.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing, tariffToday } from "./utils/electricityTariff.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, equipmentBankLimits, gateEquipmentSizing } from "./utils/equipmentMatching.js";
 import { WorkspaceHome } from "./components/workspace/WorkspaceHome.jsx";
@@ -10787,16 +10788,32 @@ export default function SolariseProSizingApp() {
 
   const handleCreateFromWizard = (answers) => {
     const { project: built, nextTab } = buildProjectFromOnboarding(defaultProject, answers);
+    // A "KPLC bill estimate" load source seeds a clearly-badged estimated load
+    // profile from the monthly bill, so the dashboard is not stranded on
+    // "Pending load inventory". The user replaces these with itemised appliances
+    // before quoting. Falls back to a blank table when the bill/tariff can't form
+    // a basis.
+    const billEstimate = answers.loadSourceKey === "kplc_bill"
+      ? estimateLoadsFromBill({ monthlyBillKes: built.monthlyBill, tariffKesPerKwh: built.gridTariff, siteType: built.siteType })
+      : null;
+    const seededLoads = billEstimate?.ready ? billEstimate.loads : null;
     activateProject(built, createBlankLoads(), {
       clientName: built.client,
       siteAddress: built.location,
       siteType: built.siteType || "Residential",
       monthlyBill: built.monthlyBill,
       phaseType: built.phase,
-    }, nextTab);
+    }, seededLoads ? "loads" : nextTab);
+    if (seededLoads) {
+      setLoadItemsV2(seededLoads);
+      setDraftLoadItemsV2(seededLoads);
+      setHasUnappliedLoadChanges(false);
+    }
     recordAudit(AUDIT_EVENT_TYPES.PROJECT_CREATED, `${built.client || "New project"} (${built.systemType || "system TBD"})`, { user: built.preparedBy });
     if (cloudEnabled) setCloudProjectRecord(null);
-    showToast(`Project created for ${built.client}. ${getLoadSource(answers.loadSourceKey)?.label || ""} — continue from here.`);
+    showToast(seededLoads
+      ? `Project created for ${built.client}. Seeded an estimated load profile (~${billEstimate.impliedKwhDay.toFixed(1)} kWh/day) from the KES ${Math.round(built.monthlyBill).toLocaleString()} bill — review and adjust the loads before quoting.`
+      : `Project created for ${built.client}. ${getLoadSource(answers.loadSourceKey)?.label || ""} — continue from here.`);
   };
 
   const handleLoadDemo = (demoId) => {
