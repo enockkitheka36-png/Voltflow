@@ -9,6 +9,7 @@ import ImpactEquivalents from "./components/ImpactEquivalents.jsx";
 import InstalledAssetRegister from "./components/InstalledAssetRegister.jsx";
 import { countSitePhotos } from "./utils/sitePhotos.js";
 import { estimateLoadsFromBill } from "./utils/billEstimate.js";
+import { batteryChemistries } from "./utils/batteryChemistry.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing, tariffToday } from "./utils/electricityTariff.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, equipmentBankLimits, gateEquipmentSizing } from "./utils/equipmentMatching.js";
 import { WorkspaceHome } from "./components/workspace/WorkspaceHome.jsx";
@@ -263,12 +264,8 @@ const siteProfiles = {
   },
 };
 
-const batteryChemistries = {
-  LFP: { label: "LFP / LiFePO4", dod: 0.87, efficiency: 0.94, cycleLife: 6000, replacementYear: 14, chargeC: 0.5, dischargeC: 1.0, bms: { ovp: "3.65V/cell", uvp: "2.50V/cell", chargeOtp: "45°C", dischargeOtp: "60°C", chargeUtp: "0°C" } },
-  NMC: { label: "NMC Lithium", dod: 0.8, efficiency: 0.92, cycleLife: 4000, replacementYear: 10, chargeC: 0.5, dischargeC: 1.0, bms: { ovp: "4.20V/cell", uvp: "2.80V/cell", chargeOtp: "45°C", dischargeOtp: "60°C", chargeUtp: "0°C" } },
-  VRLA: { label: "Lead-acid VRLA", dod: 0.5, efficiency: 0.82, cycleLife: 1200, replacementYear: 5, chargeC: 0.2, dischargeC: 0.3, bms: { ovp: "2.40V/cell charge limit", uvp: "1.85V/cell low cut", chargeOtp: "40°C", dischargeOtp: "50°C", chargeUtp: "5°C" } },
-  FLOODED: { label: "Lead-acid Flooded", dod: 0.4, efficiency: 0.78, cycleLife: 900, replacementYear: 4, chargeC: 0.15, dischargeC: 0.25, bms: { ovp: "2.45V/cell charge limit", uvp: "1.80V/cell low cut", chargeOtp: "40°C", dischargeOtp: "50°C", chargeUtp: "5°C" } },
-};
+// batteryChemistries moved to ./utils/batteryChemistry.js (shared with designRevision.js)
+// so both sizing paths use one source of truth. Imported at the top of this file.
 
 const evChargerSpecs = {
   L1: { label: "L1 - 3.7 kW home socket", kw: 3.7, standard: "IEC 62196 Type 2", notes: "Home / overnight charging. Minimal dedicated infrastructure.", unitCost: 85000 },
@@ -1032,12 +1029,9 @@ function useSizing(projectInput, loads) {
       backupEnergyNeed / Math.max(project.dod * project.batteryEfficiency, 0.1),
       evBatteryBufferKwh
     );
-    const batteryModules = equipmentBatteryCount(project, Math.max(1, Math.ceil(requiredBatteryKwh / project.batteryModuleKwh)));
-    const batteryKwh = batteryModules * project.batteryModuleKwh;
-    const usableBatteryKwh = batteryKwh * project.dod * project.batteryEfficiency;
-    const autonomyHours = backupReferenceKw > 0 ? usableBatteryKwh / backupReferenceKw : 0;
-
-    // v11.6 — calculation coherence: explain the inverter selection + DC:AC ratio.
+    // v11.6 — calculation coherence: inverter selection + DC:AC ratio.
+    // Computed before the battery bank so the bank can be sized to BOTH the energy
+    // need and the inverter's peak discharge current (A2: no BMS self-block).
     const inverterSizing = computeInverterSizing({
       connectedW, surgeKw, actualKwp,
       runningDiversity: project.runningLoadDiversityFactor,
@@ -1056,6 +1050,22 @@ function useSizing(projectInput, loads) {
     const batteryInputA = project.equipmentSelection?.enabled
       ? (loadBasedInvKw * 1000) / Math.max((equipmentBankLimits(project.equipmentSelection).minimumVoltage || 0) * project.batteryEfficiency, 1)
       : (inverterKw * 1000 * 1.25) / Math.max(project.batteryVoltage * 0.8, 1);
+
+    // Battery bank: size for the energy/autonomy need, and (auto battery path only)
+    // also for the inverter's peak discharge current, so the default design is not
+    // blocked by its own BMS limit. Formulas are unchanged — this only raises the
+    // default module count when discharge needs more modules than energy does.
+    // Documented-equipment selections keep the user's chosen quantity (the BMS flag
+    // then guides them to add strings).
+    const energyBatteryModules = Math.max(1, Math.ceil(requiredBatteryKwh / project.batteryModuleKwh));
+    const perModuleDischargeA = (project.batteryModuleKwh * 1000 / Math.max(project.batteryVoltage, 1)) * (batteryChemistries[project.batteryChemistry]?.dischargeC || 1);
+    const dischargeBatteryModules = project.equipmentSelection?.enabled
+      ? energyBatteryModules
+      : Math.max(1, Math.ceil(batteryInputA / Math.max(perModuleDischargeA, 1e-6)));
+    const batteryModules = equipmentBatteryCount(project, Math.max(energyBatteryModules, dischargeBatteryModules));
+    const batteryKwh = batteryModules * project.batteryModuleKwh;
+    const usableBatteryKwh = batteryKwh * project.dod * project.batteryEfficiency;
+    const autonomyHours = backupReferenceKw > 0 ? usableBatteryKwh / backupReferenceKw : 0;
     const batteryChemistry = batteryChemistries[project.batteryChemistry];
     const batteryNominalAh = (batteryKwh * 1000) / Math.max(project.batteryVoltage, 1);
     const documentedBank = project.equipmentSelection?.enabled ? equipmentBankLimits(project.equipmentSelection) : null;

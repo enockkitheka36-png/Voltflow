@@ -1,6 +1,7 @@
 import { canonicalize, hashCanonicalJson } from "../platform/canonicalJson.js";
 import { calculateQuote, projectQuoteLines } from "./quoteEngine.js";
 import { computeInverterSizing } from "./inverterCoherence.js";
+import { batteryChemistries } from "./batteryChemistry.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, gateEquipmentSizing } from "./equipmentMatching.js";
 import { EQUIPMENT_CATALOGUE_VERSION } from "./equipmentCatalogue.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing } from "./electricityTariff.js";
@@ -234,17 +235,25 @@ export function computeOptionSizing(project = {}, loads = [], config = {}) {
     ? finite(EV_KW[project.evChargerType], 7.4) * finite(project.evPeakSimultaneous) * finite(project.evPeakBufferHours, 1) / Math.max(finite(project.dod) * finite(project.batteryEfficiency), 0.1)
     : 0;
   const requiredBatteryKwh = Math.max(backupNeed / Math.max(finite(project.dod) * finite(project.batteryEfficiency), 0.1), evBufferKwh);
-  const battModules = equipmentBatteryCount(project, Math.max(1, Math.ceil(requiredBatteryKwh / Math.max(finite(project.batteryModuleKwh), 0.1))));
-  const battKwh = battModules * finite(project.batteryModuleKwh);
-  const usableKwh = battKwh * finite(project.dod) * finite(project.batteryEfficiency);
-  const backupReferenceKw = backupNeed / Math.max((isOff || isMG) ? 24 * finite(project.autonomyDays) : finite(project.backupHours), 1);
-  const autonomyH = backupReferenceKw > 0 ? usableKwh / backupReferenceKw : 0;
+  // Inverter sizing first, so the battery bank can be sized for BOTH the energy
+  // need and the inverter peak discharge current (A2: no BMS self-block). Mirrors
+  // the dashboard sizing in App.jsx; formulas unchanged, only the auto module count
+  // rises when discharge needs more than energy. Documented equipment keeps its qty.
   const surgeKw = loads.reduce((sum, load) => sum + finite(load.qty) * finite(load.watts) * Math.max(finite(load.surge, 1), 1) / 1000, 0);
   const runningDiversity = finite(project.runningLoadDiversityFactor, 0.75) || 0.75;
   const surgeDiversity = finite(project.surgeDiversityFactor, 0.65) || 0.65;
   const connectedKw = loads.reduce((sum, load) => sum + finite(load.qty) * finite(load.watts), 0) / 1000;
   const inverterSizing = computeInverterSizing({ connectedW: connectedKw * 1000, surgeKw, actualKwp, runningDiversity, surgeDiversity, inverterHeadroom: project.inverterHeadroom, basis: project.inverterSizingBasis, manualInverterKw: project.manualInverterKw });
   const invKw = config.inverterStepsKw && !project.equipmentSelection?.enabled ? nextStandard(inverterSizing.engineeringMinInvKw, config.inverterStepsKw) : inverterSizing.selectedInverterKw;
+  const energyBattModules = Math.max(1, Math.ceil(requiredBatteryKwh / Math.max(finite(project.batteryModuleKwh), 0.1)));
+  const battInputA = (invKw * 1000 * 1.25) / Math.max(finite(project.batteryVoltage) * 0.8, 1);
+  const perModuleDischA = (finite(project.batteryModuleKwh) * 1000 / Math.max(finite(project.batteryVoltage), 1)) * (batteryChemistries[project.batteryChemistry]?.dischargeC || 1);
+  const dischBattModules = project.equipmentSelection?.enabled ? energyBattModules : Math.max(1, Math.ceil(battInputA / Math.max(perModuleDischA, 1e-6)));
+  const battModules = equipmentBatteryCount(project, Math.max(energyBattModules, dischBattModules));
+  const battKwh = battModules * finite(project.batteryModuleKwh);
+  const usableKwh = battKwh * finite(project.dod) * finite(project.batteryEfficiency);
+  const backupReferenceKw = backupNeed / Math.max((isOff || isMG) ? 24 * finite(project.autonomyDays) : finite(project.backupHours), 1);
+  const autonomyH = backupReferenceKw > 0 ? usableKwh / backupReferenceKw : 0;
   const batteryCost = battModules * finite(project.batteryModuleCost) + 16000;
   const subscribers = isMG ? finite(project.mgHouseholds) + finite(project.mgCommercialCustomers) + (finite(project.mgAnchorLoad) > 0 ? 1 : 0) : 0;
   const chargerCosts = { L1: 85000, L2: 180000, DCFC50: 2500000, DCFC150: 7800000, HPC350: 18000000 };
