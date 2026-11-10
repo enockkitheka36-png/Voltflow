@@ -10,6 +10,7 @@ import InstalledAssetRegister from "./components/InstalledAssetRegister.jsx";
 import { countSitePhotos } from "./utils/sitePhotos.js";
 import { estimateLoadsFromBill } from "./utils/billEstimate.js";
 import { batteryChemistries } from "./utils/batteryChemistry.js";
+import EnergyFlowDiagram from "./components/EnergyFlowDiagram.jsx";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing, tariffToday } from "./utils/electricityTariff.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, equipmentBankLimits, gateEquipmentSizing } from "./utils/equipmentMatching.js";
 import { WorkspaceHome } from "./components/workspace/WorkspaceHome.jsx";
@@ -3350,6 +3351,11 @@ function Generation({ project, setProject, sizing }) {
   const tempLoss = Math.max(0, (project.cellTemp - 25) * Math.abs(project.temperatureCoeffPmax));
   return (
     <div className="grid-cols-2">
+      <div style={{ gridColumn: "1 / -1" }}>
+        <Card title="Energy flow" subtitle="How power moves across a representative day for this design — scrub the time, change cloud cover, or switch the backup source.">
+          <EnergyFlowDiagram project={project} sizing={sizing} />
+        </Card>
+      </div>
       <Card title="PV generation sizing" subtitle="PV size uses computed PR and worst-month irradiance for off-grid design.">
         <div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
           <Metric label="Computed PR" value={pct(sizing.pr)} hint={`Temperature loss ${pct(tempLoss)}`} />
