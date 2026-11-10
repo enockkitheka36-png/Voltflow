@@ -11,6 +11,7 @@ import { countSitePhotos } from "./utils/sitePhotos.js";
 import { estimateLoadsFromBill } from "./utils/billEstimate.js";
 import { batteryChemistries } from "./utils/batteryChemistry.js";
 import EnergyFlowDiagram from "./components/EnergyFlowDiagram.jsx";
+import { computePaybackScenarios } from "./utils/paybackScenarios.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing, tariffToday } from "./utils/electricityTariff.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, equipmentBankLimits, gateEquipmentSizing } from "./utils/equipmentMatching.js";
 import { WorkspaceHome } from "./components/workspace/WorkspaceHome.jsx";
@@ -3686,6 +3687,58 @@ function Inverter({ project, setProject, sizing, highlightId, navigateToTab }) {
   );
 }
 
+function PaybackScenarioCard({ project, sizing }) {
+  const tariffHeld = sizing.tariffModel?.enabled && !sizing.tariffModel.ready;
+  const scn = computePaybackScenarios({
+    investment: Number(sizing.investmentCost ?? sizing.totalCost) || 0,
+    annualSavings: Number(sizing.annualSavings) || 0,
+    annualOM: (Number(sizing.totalCost) || 0) * (Number(project.oAndMRate) || 0),
+    escalation: Number(project.tariffEscalation) || 0,
+    inflation: Number(project.inflationRate) || 0,
+  });
+  const fy = (v) => (v == null ? "—" : `${num(v, 1)} yrs`);
+  const band = scn.bandLow == null ? "Not viable as configured"
+    : Math.abs((scn.bandHigh ?? 0) - (scn.bandLow ?? 0)) < 0.15 ? `≈ ${num(scn.base.years, 1)} years`
+      : `≈ ${num(scn.bandLow, 1)}–${num(scn.bandHigh, 1)} years`;
+  return (
+    <div style={{ gridColumn: "1 / -1" }}>
+      <Card title="Payback — indicative range" subtitle="Escalation-aware scenarios (the grid tariff grows each year). Indicative only — not a guarantee or an offer.">
+        {tariffHeld ? (
+          <div className="carbon-info">Complete the reviewed tariff above to see payback scenarios.</div>
+        ) : (
+          <>
+            <div style={{ display: "flex", alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+              <div style={{ fontSize: "1.55rem", fontWeight: 800, color: "var(--text-main)" }}>{band}</div>
+              <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                base {fy(scn.base.years)}{scn.dominantLever ? ` · most sensitive to ${scn.dominantLever}` : ""}
+              </div>
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
+              <thead><tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
+                <th style={{ padding: "0.3rem 0.5rem" }}>Scenario</th><th>Payback</th><th>25-yr net benefit</th><th>Assumptions</th>
+              </tr></thead>
+              <tbody>
+                {scn.rows.map((r) => (
+                  <tr key={r.key} style={{ borderTop: "1px solid var(--border-medium)", fontWeight: r.key === "base" ? 700 : 400, background: r.key === "base" ? "var(--bg-main)" : "transparent" }}>
+                    <td style={{ padding: "0.4rem 0.5rem" }}>{r.label}</td>
+                    <td>{fy(r.years)}</td>
+                    <td>{r.lifetimeNet == null ? "—" : money(r.lifetimeNet)}</td>
+                    <td style={{ color: "var(--text-muted)" }}>{r.hint}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="carbon-info" style={{ marginTop: "0.6rem" }}>
+              Scenarios vary system cost, self-consumption and tariff escalation around your {num((Number(project.tariffEscalation) || 0) * 100, 0)}%/yr escalation assumption.
+              Not an offer or guarantee — confirm with the client's real tariff and consumption. The P50 payback above is a simpler first-year estimate.
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 function Finance({ project, setProject, sizing }) {
   const update = (k, v) => setProject((p) => ({ ...p, [k]: v }));
   const carbonRevenueY1 = project.carbonInCashflow ? sizing.carbonValue : 0;
@@ -3709,6 +3762,7 @@ function Finance({ project, setProject, sizing }) {
           <Metric label="Monte Carlo Payback" value={`${num(sizing.paybackP10, 1)} / ${num(sizing.paybackP50MonteCarlo, 1)} / ${num(sizing.paybackP90MonteCarlo, 1)}`} hint="P10 / P50 / P90 years" />
         </div>
       </Card>
+      <PaybackScenarioCard project={project} sizing={sizing} />
       <Card title="Bankability / DSCR model" subtitle="P90 net benefit is used for debt service cover.">
         <div className="form-grid">
           <Field label="Grid Tariff" type="number" value={project.gridTariff} onChange={(v) => update("gridTariff", Math.max(v, 0))} suffix="KES/kWh" disabled={project.electricityTariff?.enabled} help={project.electricityTariff?.enabled ? "Flat rate is inactive while the reviewed tariff is applied." : "Flat-rate planning estimate; use the reviewed bill calculator above for itemised charges."} />
