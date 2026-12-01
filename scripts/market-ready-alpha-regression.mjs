@@ -35,7 +35,7 @@ test("0. Version ≥ 11.6 and schema persists borehole (version-agnostic)", () =
 
 test("1. Clean startup renders the product intro (no auto-loaded demo)", () => {
   assert.ok(/<WorkspaceHome/.test(app), "start screen uses the product home");
-  assert.ok(/YOUR SOLAR PROJECT WORKSPACE/.test(home), "start screen intro present");
+  assert.ok(/workspaceProfile\?\.title/.test(home) && /Less searching\./.test(home), "role-aware start screen keeps the product intro");
   assert.ok(/onNewProject/.test(home) && /onDemo/.test(home), "guided setup and labelled demos remain available");
   assert.ok(/const defaultLoads = \[\]/.test(app), "startup loads empty");
 });

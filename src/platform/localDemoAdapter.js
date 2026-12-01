@@ -362,6 +362,7 @@ export class LocalDemoAuditRepository extends AuditRepository {
 }
 
 export class LocalDemoQuoteRepository extends QuoteRepository {
+  get support() { return { available: true, message: "Local demonstration only. No cloud quote is created." }; }
   constructor(storage) {
     super();
     this.storage = resolveStorage(storage);
@@ -412,6 +413,7 @@ export class LocalDemoQuoteRepository extends QuoteRepository {
 }
 
 export class LocalDemoReviewRepository extends ReviewRepository {
+  get support() { return { available: true, message: "Local demonstration only. No cloud approval is recorded." }; }
   constructor(storage) {
     super();
     this.storage = resolveStorage(storage);

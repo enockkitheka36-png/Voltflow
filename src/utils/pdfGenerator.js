@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import { BLUEPRINT_TEMPLATES } from './loadEngine.js';
 import { getCableEstimates } from './installerSimulation.js';
 import { assertTariffForExport } from './electricityTariff.js';
+import { assertWaterHeatingForExport, waterHeatingReportSection } from './waterHeating.js';
 
 // Helper to format currency
 const nf = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
@@ -15,6 +16,7 @@ const pct = (v) => Number.isFinite(Number(v || 0)) ? `${(Number(v || 0) * 100).t
  */
 export function buildQuotationPDF(project, sizing, loads) {
   assertTariffForExport(project, sizing);
+  assertWaterHeatingForExport(project, sizing, loads);
   if (project.equipmentSelection?.enabled && (!sizing.equipment?.quoteReady || sizing.quoteReady === false)) throw new Error("Resolve equipment matching and sizing checks before generating a quotation.");
   // Create a standard A4 portrait PDF (210mm x 297mm)
   const doc = new jsPDF({
@@ -54,7 +56,7 @@ export function buildQuotationPDF(project, sizing, loads) {
     doc.setFont('Helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(16, 185, 129);
-    doc.text(project.equipmentSelection?.enabled ? sizing.equipment?.commercialBasis === 'SUPPLIER_QUOTE' ? 'DRAFT QUOTATION' : 'DRAFT ESTIMATE' : 'OFFICIAL QUOTATION', pageWidth - margin, y, { align: 'right' });
+    doc.text(project.equipmentSelection?.enabled ? sizing.equipment?.commercialBasis === 'SUPPLIER_QUOTE' ? 'DRAFT QUOTATION' : 'DRAFT ESTIMATE' : project.waterHeating?.enabled ? 'DRAFT ESTIMATE' : 'OFFICIAL QUOTATION', pageWidth - margin, y, { align: 'right' });
     
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(8.5);
@@ -242,6 +244,9 @@ export function buildQuotationPDF(project, sizing, loads) {
     ["", `Value Added Tax (${((Number(project.vat) || 0) * 100).toFixed(0)}%)`, 1, "tax", sizing.quote?.tax ?? sizing.vatAmount, sizing.quote?.tax ?? sizing.vatAmount],
   ];
 
+  const waterHeatingLine = sizing.quote?.lines?.find(line => line.sku === 'WATER-HEATING');
+  if (waterHeatingLine) boqRows.splice(boqRows.length - 2, 0, ['11.1', waterHeatingLine.description, 1, 'package', waterHeatingLine.unit_price, waterHeatingLine.net_amount]);
+
   // Specialist capex is already inside sizing.contingencyAmount + sizing.vatAmount (included in base).
   // Show as informational breakdown lines (col 5 = 0) so grandTotal = sizing.totalCost.
   if (project.systemType === "Genset hybrid") {
@@ -393,6 +398,28 @@ export function buildQuotationPDF(project, sizing, loads) {
     );
     y += bpHeight + 8;
     if (y > pageHeight - 35) { doc.addPage(); y = 15; printHeader(); y += 10; }
+  }
+
+  const waterSummary = waterHeatingReportSection(project.waterHeating);
+  if (waterSummary) {
+    if (y + 70 > pageHeight - margin) { doc.addPage(); printHeader(); }
+    doc.setFont('Helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(15, 23, 42);
+    doc.text('WATER HEATING — PRELIMINARY BASIS', margin, y); y += 7;
+    for (const [label, value] of waterSummary.items) {
+      doc.setFont('Helvetica', 'normal'); doc.setFontSize(8.5);
+      const lines = doc.splitTextToSize(`${label}: ${value}`, contentWidth);
+      for (const line of lines) {
+        if (y + 5 > pageHeight - margin) { doc.addPage(); printHeader(); doc.setFont('Helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42); }
+        doc.text(line, margin, y); y += 4.5;
+      }
+    }
+    doc.setFont('Helvetica', 'italic'); doc.setFontSize(7.5);
+    const lines = doc.splitTextToSize(waterSummary.note, contentWidth);
+    for (const line of lines) {
+      if (y + 5 > pageHeight - margin) { doc.addPage(); printHeader(); doc.setFont('Helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(15, 23, 42); }
+      doc.text(line, margin, y); y += 4;
+    }
+    y += 6;
   }
 
   // Legal Disclaimer

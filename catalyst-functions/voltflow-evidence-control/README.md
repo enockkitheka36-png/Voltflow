@@ -1,56 +1,36 @@
-# voltflow-evidence-control (Catalyst Advanced I/O function)
+# Voltflow Evidence control — protocol 2 candidate
 
-Privileged evidence-lifecycle operations that must not run in the browser:
-`VERIFY_EVIDENCE`, `REJECT_EVIDENCE`, `DELETE_DRAFT`, `GET_VERSION_DETAILS`.
+This Advanced I/O function owns the private Evidence metadata and AuditEvents tables. It is a Development candidate, not proof of a hosted migration or a Production release.
 
-The client (`CatalystEvidenceRepository`) calls it via
-`POST /server/voltflow-evidence-control/` with `{ action, evidenceId, ... }` and
-`credentials: "include"` (the Catalyst session cookie authenticates the caller).
+- `index.js` loads the HTTP handler.
+- `handler.cjs` handles method/origin/content-type checks, Catalyst request identity, the maintenance gate and SDK integration.
+- `service.cjs` enforces project/file ownership, exact allowed roles, byte/hash/version validation, conditional lifecycle transitions and retry-safe event recording.
+- `repository.cjs` contains the admin-scoped DataStore/ZCQL boundary, schema checks, pagination and conditional writes.
 
-## Status: DRAFT — not deployed
-Per GPT's gate, nothing deploys until the Stratus implementation + schema + permissions
-are reviewed. This folder lives in the repo for review/version control; it is **not**
-inside the Catalyst project at `C:\Users\Administrator` yet.
+## Required configuration
 
-## Deploy steps (Phase E, after review) — Enock runs these
-1. In `C:\Users\Administrator` (the Catalyst project root), scaffold a function so the
-   CLI writes a `catalyst-config.json` matching your CLI version:
-   ```
-   catalyst.cmd functions:add
-   ```
-   Choose: Advanced I/O, Node, name `voltflow-evidence-control`.
-2. Replace the scaffolded `index.js` and `package.json` with the files in this folder.
-3. Install deps inside the function dir: `npm install`.
-4. Deploy only the function: `catalyst.cmd deploy --only functions`.
-5. The client already targets `/server/voltflow-evidence-control/`
-   (`EVIDENCE_CONTROL_FN` in `src/platform/catalystAdapter.js`); adjust that constant if
-   your function's invoke path differs.
+Use Node 22: the locked modular Stratus dependencies require Node >=22. `catalyst-config.json` deliberately omits `VOLTFLOW_EVIDENCE_PROTOCOL`. Requests stay unavailable until schema and permissions have been verified and that variable is set to `2`.
 
-## SDK contexts (explicit — no inheritance)
-- `baseApp  = catalystSDK.initialize(req)` → `userManagement().getCurrentUser()`.
-- `userApp  = catalystSDK.initialize(req, { scope: "user" })` → Evidence DataStore insert/update,
-  ZCQL, and audit writes (so rows are owned by the App User under User scope).
-- `adminApp = catalystSDK.initialize(req, { scope: "admin" })` → `new Stratus(adminApp).bucket()`
-  for all Stratus object ops (copy/get/head/delete).
+Keep `VOLTFLOW_EVIDENCE_BUCKET=voltflow-evidence-941921258` and `VOLTFLOW_ALLOWED_ORIGIN=https://project-rainfall-941921258.development.catalystserverless.com` in Development. Keep the Catalyst function rule authentication **required** and methods **POST only**. All JSON responses use no-store caching.
 
-## ⚠️ Verify before deploy (do not guess)
-Confirm these `zcatalyst-sdk-node` calls against the installed SDK version:
-`catalystSDK.initialize(req)`, `app.userManagement().getCurrentUser()`,
-`app.zcql().executeZCQLQuery(...)`, `app.datastore().table(name).updateRow/deleteRow/insertRow`,
-`app.stratus().bucket(name).deleteObject(key)` / `listObjectVersions(key)`.
+For both application roles, disable **all direct table permissions** on Evidence and AuditEvents. The service derives identity from the authenticated request and project ownership from the system CREATORID. It does not impersonate a caller by writing CREATORID. An application administrator has no cross-owner bypass. Technician verification is denied; engineering/manager review is distinct from professional engineering certification.
 
-## Function security (enforce at Catalyst level — not just code)
-Set in the console: **Compute → Security Rules**, for `advancedio` function
-`voltflow-evidence-control`:
-- **authentication: `required`** (Catalyst runs an auth check before the function; an
-  unauthenticated call is rejected). NOTE: without this, `getCurrentUser()` runs as admin
-  and returns null — so rule-level enforcement is essential, not optional.
-- **methods: `["POST"]` only** (do NOT omit methods — omitting makes the URL globally
-  accessible). All other methods rejected by the platform.
+Evidence needs ObjectKey (Text), StorageProvider, BucketName, ObjectVersionId, VerifiedBy and VerifiedAt (Var Char). Add RegistrationKey as a unique Var Char (255); the server derives it from EvidenceKey and uses it for retry lookup. Catalyst cannot change an existing column's unique constraint, so preserve the original EvidenceKey column. AuditEvents needs a unique Var Char EventKey (64). Legacy FileStoreId data is not silently converted.
 
-The code keeps defense-in-depth: 405 for non-POST, 401 when `getCurrentUser()` yields no
-authenticated caller, and it never trusts identity/status fields from the request body.
+## Operations
 
-## Schema dependency
-`VERIFY_EVIDENCE` writes `VerifiedBy` and `VerifiedAt` — add those two columns
-(Var Char) to the Evidence DataStore table before enabling verification.
+`FINALIZE_UPLOAD`, `GET_EVIDENCE`, `LIST_EVIDENCE`, `VERIFY_EVIDENCE`, `REJECT_EVIDENCE`, `DELETE_DRAFT`, `GET_VERSION_DETAILS`, `LIST_ACTIVITY`, `RECORD_ACTIVITY`.
+
+Protected reads and writes use the same request/caller checks. List APIs return at most 200 records plus a numeric cursor per request. The browser does not directly read or write the private metadata tables.
+
+Finalisation reads the actual stored version, checks bytes/type/size/checksum, and records a DRAFT with server-derived metadata. Verification hashes the pinned draft, uploads those bytes to an operation-specific verified key and confirms the stored destination before committing VERIFIED. `headObject()` is an existence boolean in this SDK; size/version details come from `object(key).getDetails(versionId)`.
+
+Conditional status claims prevent stale workers from committing over a later operation. An interrupted verification lease can be retried after ten minutes. Unique RegistrationKey/EventKey constraints are checked before the service runs. Missing acknowledgements and audit outages are errors; confirmed rows support safe retries.
+
+`DELETE_DRAFT` removes a draft from the project view using a DELETED tombstone. It preserves activity and retains binaries for separate reviewed cleanup. It never deletes verified evidence. Browser-generated activity is recorded as `client_activity` with the real caller/time; old rows without a service EventKey are labelled `legacy_activity` when listed.
+
+## Verification and limits
+
+From the app root, run `npm run test:catalyst-evidence` for synthetic service/client failure, ownership and concurrency checks. SDK integration and the Node 22 runtime must also be checked. See [the Development repair record](../../docs/evidence-development-repair-2026-10-31.md) for the migration, rollout and live A/B/signed-out acceptance requirements.
+
+Local tests do not prove Catalyst's deployed isolation, conditional-write semantics, ordinary-user sessions, crash recovery, independent audit durability or backup/restore. A browser reload before finalisation loses its in-memory pending context. Unreferenced binary candidates are retained for operator cleanup. Developer/privileged access remains a trust boundary. External client/financier sharing is not enabled here.

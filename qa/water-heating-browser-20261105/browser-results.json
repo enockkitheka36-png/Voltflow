@@ -1,0 +1,40 @@
+{
+  "environment": "local-demo",
+  "uiSourceFingerprint": "56aa6144a0ad35946d85810f5fe1c674448db0d76c8feabbfbdc1801742f1c3d",
+  "liveCloudProof": "NOT_EXECUTED",
+  "checkedOn": "2026-11-05",
+  "productionApproval": false,
+  "origin": "http://127.0.0.1:4192/",
+  "laterChange": "PDF draft-label and regression assertion only; no planner UI changes",
+  "checks": [
+    {
+      "name": "Demand and price edits update visible results",
+      "status": "PASS"
+    },
+    {
+      "name": "Collector estimate applied and no-sun backup selected",
+      "status": "PASS"
+    },
+    {
+      "name": "Repeated preparation retains one planner row; 6 other loads + 1 planner load",
+      "status": "PASS"
+    },
+    {
+      "name": "Update Sizing commits 2.785821759259259 kWh/day of no-sun heater demand",
+      "status": "PASS"
+    },
+    {
+      "name": "Synthetic saved project survives preview restart and reopens with thermal inputs and seven loads",
+      "status": "PASS"
+    },
+    {
+      "name": "390 px viewport: page scrollWidth equals clientWidth 382 px; fields fit",
+      "status": "PASS"
+    },
+    {
+      "reason": "Browser control timed out; no manual success inferred",
+      "name": "Additional replacement-heater manual exercise",
+      "status": "BLOCKED"
+    }
+  ]
+}

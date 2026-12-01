@@ -3,7 +3,7 @@ import { getWorkspaceNavigation, filterWorkspaceNavigation, getWorkspaceLocation
 
 const common = ["field-dashboard", "dashboard", "proposal", "delivery", "assistant"];
 const technical = ["studio", "site-survey", "roof-shading", "roof-layout", "electrical", "site-photos", "safety-risks", "borehole", "compliance", "evidence", "installer-sim", "readiness", "storage", "feedback"];
-const engineering = ["new-project", "project", "loads", "energy-import", "generation", "battery", "inverter", "eng-compliance", "finance", "carbon", "accessories", "assets-lib", "boq"];
+const engineering = ["new-project", "project", "loads", "energy-import", "generation", "battery", "inverter", "eng-compliance", "finance", "carbon", "accessories", "assets-lib", "boq", "water-heating", "energy-flow", "installation-design"];
 const systems = ["", "Solar PV – Hybrid", "Off-grid", "Genset hybrid", "EV charging", "Mini-grid"];
 let passed = 0;
 const keys = (groups) => groups.flatMap((group) => group.items.map((item) => item.key));

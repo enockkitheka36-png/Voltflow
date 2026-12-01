@@ -1,0 +1,34 @@
+[
+  {
+    "checked": false,
+    "permission": "ds_permission_select_App Administrator"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_update_App Administrator"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_insert_App Administrator"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_delete_App Administrator"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_select_App User"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_update_App User"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_insert_App User"
+  },
+  {
+    "checked": false,
+    "permission": "ds_permission_delete_App User"
+  }
+]

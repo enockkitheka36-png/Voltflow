@@ -55,10 +55,18 @@
     "test:equipment": "node scripts/equipment-matching-regression.mjs",
     "test:tariff": "node scripts/electricity-tariff-regression.mjs",
     "test:field-planning": "node scripts/field-planning-regression.mjs",
+    "test:role-workspaces": "node scripts/role-workspaces-regression.mjs",
+    "test:predeployment": "node scripts/predeployment-regression.mjs",
+    "test:catalyst-evidence": "node scripts/catalyst-evidence-lifecycle-regression.mjs",
+    "test:water-heating": "node scripts/water-heating-regression.mjs",
+    "check:local": "node scripts/run-local-regressions.mjs",
+    "check:predeployment": "node scripts/predeployment-preflight.mjs",
     "test:startup-performance": "node scripts/startup-performance-regression.mjs",
     "proof:supabase": "node scripts/run-supabase-security-proof.mjs",
     "test:uat": "node scripts/uAT-flow-regression.mjs",
-    "test:all": "npm run test:workflow && npm run test:energy && npm run test:ui && npm run test:startup && npm run test:crashfix && npm run test:delivery && npm run test:input && npm run test:readiness && npm run test:night && npm run test:navigation && npm run test:coherence && npm run test:borehole && npm run test:borehole-ui && npm run test:market && npm run test:proposal && npm run test:reports && npm run test:evidence && npm run test:studio && npm run test:templates && npm run test:proposal-studio && npm run test:assets && npm run test:explainers && npm run test:bank && npm run test:security && npm run test:pilot && npm run test:data-integrity && npm run test:uat && npm run test:trust && npm run test:commercial && npm run test:design-hash && npm run test:release-gates && npm run test:workspace-ux && npm run test:catalyst-gate-unit && npm run test:save-recovery && npm run test:sizing-audit && npm run test:motion-audit && npm run test:equipment && npm run test:startup-performance && npm run test:proposal-actions && npm run test:tariff && npm run test:field-planning"
+    "test:all": "npm run test:workflow && npm run test:energy && npm run test:ui && npm run test:startup && npm run test:crashfix && npm run test:delivery && npm run test:input && npm run test:readiness && npm run test:night && npm run test:navigation && npm run test:coherence && npm run test:borehole && npm run test:borehole-ui && npm run test:market && npm run test:proposal && npm run test:reports && npm run test:evidence && npm run test:studio && npm run test:templates && npm run test:proposal-studio && npm run test:assets && npm run test:explainers && npm run test:bank && npm run test:security && npm run test:pilot && npm run test:data-integrity && npm run test:uat && npm run test:trust && npm run test:commercial && npm run test:design-hash && npm run test:release-gates && npm run test:workspace-ux && npm run test:catalyst-gate-unit && npm run test:save-recovery && npm run test:sizing-audit && npm run test:motion-audit && npm run test:equipment && npm run test:startup-performance && npm run test:proposal-actions && npm run test:tariff && npm run test:field-planning && npm run test:role-workspaces && npm run test:predeployment && npm run test:catalyst-evidence && npm run test:water-heating && npm run test:energy-flow && npm run test:installation-design",
+    "test:energy-flow": "node scripts/energy-flow-regression.mjs",
+    "test:installation-design": "node scripts/installation-design-regression.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",
@@ -73,6 +81,10 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^6.0.5",
-    "vite": "^8.2.1"
+    "vite": "~8.2.4"
+  },
+  "overrides": {
+    "dompurify": "^3.4.17",
+    "source-map-js": "^1.2.2"
   }
 }

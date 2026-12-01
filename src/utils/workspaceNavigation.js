@@ -20,12 +20,15 @@ const workspaceItems = [
   ["safety-risks", "Safety & risks", "plan", "technical"],
   ["loads", "Load assessment", "plan", "engineer"],
   ["energy-import", "Energy data import", "plan", "engineer"],
+  ["energy-flow", "Energy flow designer", "design", "engineer"],
+  ["installation-design", "Installation design & walkthrough", "design", "engineer"],
   ["generation", "PV + performance ratio", "design", "engineer"],
   ["battery", "Battery", "design", "engineer"],
   ["inverter", "Inverter + safety", "design", "engineer"],
   ["eng-compliance", "Engineering compliance", "design", "engineer"],
   ["system-options", "System options", "design", "engineer", ["Solar PV – Hybrid", "Off-grid", "Genset hybrid"]],
   ["borehole", "Solar borehole", "design", "technical"],
+  ["water-heating", "Water heating & heat pumps", "design", "engineer"],
   ["genset", "Genset hybrid", "design", "engineer", ["Genset hybrid"]],
   ["ev", "EV charging", "design", "engineer", ["EV charging"]],
   ["minigrid", "Mini-grid", "design", "engineer", ["Mini-grid"]],
@@ -48,7 +51,7 @@ const workspaceItems = [
 
 export function getWorkspaceNavigation({ viewMode = "engineer", project = {}, canAccess = () => true } = {}) {
   const items = viewMode === "bank"
-    ? [["bank-flow", "Bank lead & quote", "plan"], ["field-dashboard", "Dashboard", "overview"], ["proposal", "Proposal", "quote"], ["storage", "Save / open projects", "workspace"]]
+    ? [["bank-flow", "Finance lead & quote", "plan"], ["field-dashboard", "Dashboard", "overview"], ["proposal", "Proposal", "quote"], ["storage", "Save / open projects", "workspace"]]
     : workspaceItems.filter(([, , , audience, systemTypes]) =>
       (audience !== "engineer" || viewMode === "engineer")
       && (audience !== "technical" || viewMode !== "client")

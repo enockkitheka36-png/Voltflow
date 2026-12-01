@@ -16,6 +16,7 @@
  */
 
 import { assertTariffForExport } from "./electricityTariff.js";
+import { assertWaterHeatingForExport, waterHeatingReportSection } from "./waterHeating.js";
 
 export const REPORT_MODES = ["client", "engineer", "technician", "lender"];
 export const REPORT_LABELS = {
@@ -241,12 +242,15 @@ export function buildReport(mode, ctx = {}) {
   const { project = {}, sizing = {}, readiness = {}, borehole: boreholeInput = null, boreholeChecklist = null, evidence = null } = ctx;
   const borehole = project.borehole?.enabled === false ? null : boreholeInput;
   if (["client", "lender"].includes(m)) assertTariffForExport(project, sizing);
+  if (["client", "lender"].includes(m)) assertWaterHeatingForExport(project, sizing, ctx.loads);
   if (["client", "lender"].includes(m) && project.equipmentSelection?.enabled && (!sizing.equipment?.quoteReady || sizing.quoteReady === false)) throw new Error("Resolve equipment matching and sizing checks before generating a commercial report.");
   let sections;
   if (m === "engineer") sections = buildEngineer(project, sizing, readiness, borehole);
   else if (m === "technician") sections = buildTechnician(project, sizing, readiness, borehole, boreholeChecklist);
   else if (m === "lender") sections = buildLender(project, sizing, readiness, borehole, evidence);
   else sections = buildClient(project, sizing, readiness, borehole);
+  const waterSection = waterHeatingReportSection(project.waterHeating, ["engineer", "technician"].includes(m));
+  if (waterSection) sections.splice(1, 0, waterSection);
   if (sizing.tariffModel?.enabled && !sizing.tariffModel.ready && m === "engineer") sections.unshift({
     heading: "Electricity-cost model on hold", type: "list",
     items: ["Commercial savings are withheld until the applied tariff is reviewed.", ...sizing.tariffModel.errors],

@@ -1,10 +1,5 @@
 // Zoho Catalyst platform adapter.
 //
-// Hybrid provider: PROJECTS persist to the Catalyst DataStore "Projects" table
-// (scope = User, so Zoho enforces per-user isolation server-side), AUTH uses
-// Catalyst Embedded Authentication, and evidence/audit/quotes/reviews reuse the
-// local-demo repositories for now (to be migrated to DataStore in later slices).
-//
 // The browser Catalyst Web SDK (window.catalyst) is loaded by the auth gate in
 // index.html before this runs; getCatalyst() waits for it to be ready.
 
@@ -16,16 +11,12 @@ import {
   assertPlatform,
 } from "./contracts.js";
 import { PlatformError, PLATFORM_ERROR_CODES, mapProviderError } from "./errors.js";
-import { normalizeOrganisationRole } from "./accessControl.js";
-import {
-  LocalDemoReviewRepository,
-  LocalDemoQuoteRepository,
-} from "./localDemoAdapter.js";
+import { assertCatalystResponse, catalystIdentity, catalystRow, readCatalystPages } from "./catalystResponses.js";
+import { UnavailableCloudReviewRepository, UnavailableCloudQuoteRepository } from "./unavailableRepositories.js";
+import { callEvidenceControl, controlRecord, readControlPages } from "./catalystEvidenceControl.js";
 
 const PROJECTS_TABLE = "Projects";
-const AUDIT_TABLE = "AuditEvents";
 const VERSIONS_TABLE = "ProjectVersions";
-const EVIDENCE_TABLE = "Evidence";
 // Evidence binaries live in Catalyst Stratus (File Store is deprecated — sunset 2026-10-31).
 // Verified live: catalyst.stratus.bucket(NAME) exposes putObject/getObject/headObject/
 // deleteObject/listPagedObjects. Per-user isolation is enforced by a bucket permission rule
@@ -33,7 +24,6 @@ const EVIDENCE_TABLE = "Evidence";
 // delete, version details) go through the voltflow-evidence-control serverless function.
 const EVIDENCE_BUCKET = "voltflow-evidence-941921258";
 const EVIDENCE_PROVIDER = "STRATUS";
-const EVIDENCE_CONTROL_FN = "/server/voltflow-evidence-control/execute"; // Catalyst function endpoint
 const MAX_COLUMN_CHARS = 9500; // safety margin under the 10,000-char Text limit
 const SNAPSHOT_COLUMNS = ["Snapshot", "Snapshot2"];
 const VERSION_SNAPSHOT_COLUMNS = ["Snapshot", "Snapshot2", "Snapshot3"];
@@ -66,30 +56,12 @@ function uuid() {
 // Catalyst SDK calls RESOLVE (do not throw) on a permission denial, returning an
 // object with status >= 400. Treat those as errors.
 function assertCatalystOk(response, code, message) {
-  const status = Number(response?.status);
-  if (Number.isFinite(status) && status >= 400) {
-    throw new PlatformError(
-      status === 401 || status === 403 ? PLATFORM_ERROR_CODES.FORBIDDEN : code,
-      response?.message || message,
-      { details: { status } },
-    );
-  }
-  return response;
+  return assertCatalystResponse(response, code, message);
 }
 
 // ---------------------------------------------------------------------------
-// Identity (memoized current Catalyst user)
 // ---------------------------------------------------------------------------
-let identityCache = null;
-
-function mapRole(roleName) {
-  const value = String(roleName || "").trim().toLowerCase();
-  if (value.includes("admin")) return "manager"; // App Administrator -> full access
-  return normalizeOrganisationRole(value, "engineer");
-}
-
 async function loadIdentity() {
-  if (identityCache) return identityCache;
   const catalyst = await getCatalyst();
   let raw;
   try {
@@ -97,43 +69,24 @@ async function loadIdentity() {
   } catch (error) {
     throw new PlatformError(PLATFORM_ERROR_CODES.UNAUTHENTICATED, "You are not signed in to Zoho.", { cause: error });
   }
-  const u = raw?.content || raw || {};
-  const userId = String(u.user_id || u.userId || u.zuid || u.zaaid || "unknown");
-  const orgId = String(u.org_id || u.orgId || u.zgid || "941921258");
-  const roleName = u.role_details?.role_name || u.role_name || u.role || "App User";
-  const displayName = [u.first_name, u.last_name].filter(Boolean).join(" ")
-    || u.email_id || u.email || "Voltflow user";
-  identityCache = {
-    userId,
-    zuid: String(u.zuid || u.user_id || userId),
-    orgId,
-    role: mapRole(roleName),
-    displayName,
-    email: u.email_id || u.email || null,
-  };
-  return identityCache;
+  return catalystIdentity(raw);
 }
 
 // ---------------------------------------------------------------------------
-// Audit trail writer (best-effort: a failed audit write must never break the
-// action it records, e.g. if the AuditEvents table is not provisioned yet).
+// Browser activity is explicitly a client report. The server derives actor/time
+// and owns the private AuditEvents table; lifecycle events originate in the service.
+// Secondary activity failure must not cause an acknowledged project save to repeat.
 // ---------------------------------------------------------------------------
-async function writeAuditRow(ev) {
+async function writeAuditRow(ev, { required = false } = {}) {
   try {
-    const catalyst = await getCatalyst();
-    let actorUserId = ev.actorUserId;
-    if (!actorUserId) {
-      try { actorUserId = (await loadIdentity()).userId; } catch { actorUserId = null; }
-    }
-    await catalyst.table.tableId(AUDIT_TABLE).addRow([{
-      Action: String(ev.action || "event").slice(0, 255),
-      Detail: String(ev.detail || "").slice(0, 9900),
-      ProjectRef: String(ev.projectRef || "").slice(0, 255),
-      ActorUserId: String(actorUserId || "").slice(0, 255),
-      OccurredAt: new Date().toISOString(),
-    }]);
-  } catch {
-    /* best effort */
+    const body = await callEvidenceControl("RECORD_ACTIVITY", {
+      reportedAction: String(ev.action || "event").slice(0, 80), detail: String(ev.detail || "").slice(0, 4000),
+      projectKey: ev.projectRef ? String(ev.projectRef) : null, requestId: ev.requestId || uuid(),
+    });
+    return controlRecord(body.event);
+  } catch (error) {
+    if (required) throw mapProviderError(error, "The activity record was not confirmed by Catalyst.");
+    return null;
   }
 }
 
@@ -182,18 +135,21 @@ async function encodeToColumns(data, columns) {
 
 async function decodeFromColumns(row, columns) {
   const payload = columns.map((name) => row?.[name] || "").join("");
-  if (!payload) return {};
+  if (!payload) throw new PlatformError(PLATFORM_ERROR_CODES.STORAGE_UNAVAILABLE, "The saved project data is incomplete. Keep your backup and ask the project team to investigate.");
   try {
+    let decoded;
     if (payload.startsWith("gz:")) {
       const bytes = base64ToBytes(payload.slice(3));
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
       const text = await new Response(stream).text();
-      return JSON.parse(text);
+      decoded = JSON.parse(text);
+    } else {
+      decoded = JSON.parse(payload.startsWith("raw:") ? payload.slice(4) : payload);
     }
-    if (payload.startsWith("raw:")) return JSON.parse(payload.slice(4));
-    return JSON.parse(payload); // legacy / plain
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error("Invalid saved project shape");
+    return decoded;
   } catch {
-    return {};
+    throw new PlatformError(PLATFORM_ERROR_CODES.STORAGE_UNAVAILABLE, "The saved project could not be read safely. Keep your backup and ask the project team to investigate.");
   }
 }
 
@@ -222,9 +178,13 @@ function buildRecord(record, meta, identity) {
 
 async function rowToRecord(row, identity) {
   const stored = await decodeSnapshot(row);
+  const revisionNo = Number(row.RevisionNo ?? stored.revisionNo ?? 1);
+  if (!Number.isSafeInteger(revisionNo) || revisionNo < 1) {
+    throw new PlatformError(PLATFORM_ERROR_CODES.STORAGE_UNAVAILABLE, "The saved project revision is invalid. Reload or ask the project team to investigate.");
+  }
   return buildRecord(stored, {
     id: row.ROWID,
-    revisionNo: Number(row.RevisionNo || stored.revisionNo || 1),
+    revisionNo,
     projectRef: stored.projectRef,
     createdAt: row.CREATEDTIME || stored.createdAt,
     updatedAt: row.MODIFIEDTIME || stored.updatedAt,
@@ -262,7 +222,6 @@ export class CatalystAuthProvider extends AuthProvider {
   }
 
   async signOut() {
-    identityCache = null;
     const catalyst = await getCatalyst().catch(() => null);
     if (catalyst?.auth?.signOut) {
       try { await catalyst.auth.signOut("/app/login.html"); return { signedOut: true }; }
@@ -301,14 +260,9 @@ export class CatalystProjectRepository extends ProjectRepository {
   async listProjects({ includeArchived = false } = {}) {
     const identity = await loadIdentity();
     const table = await this.#table();
-    const rows = [];
-    let nextToken;
+    let rows;
     try {
-      do {
-        const resp = await table.getPagedRows({ next_token: nextToken, max_rows: 200 });
-        rows.push(...(resp?.content || []));
-        nextToken = resp?.more_records ? resp?.next_token : null;
-      } while (nextToken);
+      rows = await readCatalystPages(table, "Could not load projects from Zoho.");
     } catch (error) {
       throw mapProviderError(error, "Could not load projects from Zoho.");
     }
@@ -324,7 +278,7 @@ export class CatalystProjectRepository extends ProjectRepository {
     let row;
     try {
       const resp = await table.rowId(String(projectId)).get();
-      row = resp?.content;
+      row = catalystRow(resp, "The project response could not be confirmed by Catalyst.", projectId);
     } catch (error) {
       throw mapProviderError(error, "Could not open the project from Zoho.");
     }
@@ -344,8 +298,7 @@ export class CatalystProjectRepository extends ProjectRepository {
         RevisionNo: 1,
         ...columns,
       }]);
-      const created = resp?.content?.[0];
-      if (!created) throw new PlatformError(PLATFORM_ERROR_CODES.INTERNAL_ERROR, "Zoho did not return the saved project.");
+      const created = catalystRow(resp, "Zoho did not return the saved project.");
       const record = await rowToRecord(created, identity);
       await writeAuditRow({ action: "project_created", detail: record.name, projectRef: record.id, actorUserId: identity.userId });
       return record;
@@ -374,13 +327,14 @@ export class CatalystProjectRepository extends ProjectRepository {
     }, identity);
     const columns = await encodeSnapshot(updated);
     try {
-      await table.updateRow([{
+      const response = await table.updateRow([{
         ROWID: String(projectId),
         ProjectKey: projectKey(updated),
         ProjectName: updated.name,
         RevisionNo: nextRevision,
         ...columns,
       }]);
+      catalystRow(response, "Your project save was not confirmed by Catalyst.", projectId);
     } catch (error) {
       throw mapProviderError(error, "Could not save changes to Zoho.");
     }
@@ -427,11 +381,12 @@ export class CatalystProjectRepository extends ProjectRepository {
     const identity = await loadIdentity();
     const catalyst = await getCatalyst();
     const table = catalyst.table.tableId(VERSIONS_TABLE);
-    let versionNo = 1;
-    try {
-      const existing = await this.listVersions({ projectId });
-      versionNo = Number(existing[0]?.versionNo || 0) + 1;
-    } catch { /* default to 1 */ }
+    await this.loadProject({ projectId });
+    const existing = await this.listVersions({ projectId });
+    const versionNo = existing.length ? existing[0].versionNo + 1 : 1;
+    if (!Number.isSafeInteger(versionNo) || versionNo < 1) {
+      throw new PlatformError(PLATFORM_ERROR_CODES.CONFLICT, "The existing project versions need review before another version is created.");
+    }
     const issuedAt = lifecycle === "issued" ? new Date().toISOString() : null;
     const columns = await encodeToColumns(envelope?.snapshot ?? {}, VERSION_SNAPSHOT_COLUMNS);
     let created;
@@ -444,7 +399,7 @@ export class CatalystProjectRepository extends ProjectRepository {
         IssuedAt: issuedAt || "",
         ...columns,
       }]);
-      created = resp?.content?.[0];
+      created = catalystRow(resp, "The project version was not confirmed by Catalyst.");
     } catch (error) {
       throw mapProviderError(error, "Could not create an immutable project version in Zoho.");
     }
@@ -468,34 +423,37 @@ export class CatalystProjectRepository extends ProjectRepository {
   }
 
   async listVersions({ projectId }) {
+    await loadIdentity();
     const catalyst = await getCatalyst();
     const table = catalyst.table.tableId(VERSIONS_TABLE);
-    const rows = [];
-    let nextToken;
+    let rows;
     try {
-      do {
-        const resp = await table.getPagedRows({ next_token: nextToken, max_rows: 200 });
-        rows.push(...(resp?.content || []));
-        nextToken = resp?.more_records ? resp?.next_token : null;
-      } while (nextToken);
-    } catch {
-      return [];
+      rows = await readCatalystPages(table, "Could not load version history from Zoho.");
+    } catch (error) {
+      throw mapProviderError(error, "Could not load version history from Zoho.");
     }
     return rows
       .filter((r) => String(r.ProjectId) === String(projectId))
-      .map((r) => ({
-        id: r.ROWID,
-        projectId: r.ProjectId,
-        versionNo: Number(r.VersionNo || 0),
-        lifecycle: r.Lifecycle,
-        snapshotHash: r.SnapshotHash,
-        createdAt: r.CREATEDTIME,
-        issuedAt: r.IssuedAt || null,
-        immutable: true,
-      }))
+      .map((r) => {
+        const versionNo = Number(r.VersionNo);
+        if (!Number.isSafeInteger(versionNo) || versionNo < 1) {
+          throw new PlatformError(PLATFORM_ERROR_CODES.CONFLICT, "The existing project version numbers need review.");
+        }
+        return {
+          id: r.ROWID,
+          projectId: r.ProjectId,
+          versionNo,
+          lifecycle: r.Lifecycle,
+          snapshotHash: r.SnapshotHash,
+          createdAt: r.CREATEDTIME,
+          issuedAt: r.IssuedAt || null,
+          immutable: true,
+        };
+      })
       .sort((a, b) => b.versionNo - a.versionNo);
   }
 
+  get sharingSupport() { return { available: false, message: "Invitation-based project sharing is not enabled in this Catalyst build. The client and financier workspaces are not ready for external use." }; }
   async listSharedVersions() { return []; }
   async createShare() {
     throw new PlatformError(PLATFORM_ERROR_CODES.NOT_CONFIGURED, "Cloud project sharing is not available yet in the Zoho build.");
@@ -506,24 +464,13 @@ export class CatalystProjectRepository extends ProjectRepository {
 }
 
 // ---------------------------------------------------------------------------
-// Audit repository (DataStore-backed, append-only tamper-evident trail)
+// Audit repository. Server-mediated records; no browser DataStore write access.
 // ---------------------------------------------------------------------------
 export class CatalystAuditRepository extends AuditRepository {
   async listEvents({ projectRef = null, projectId = null } = {}) {
+    await loadIdentity();
     const wanted = projectRef || projectId;
-    let rows = [];
-    try {
-      const catalyst = await getCatalyst();
-      const table = catalyst.table.tableId(AUDIT_TABLE);
-      let nextToken;
-      do {
-        const resp = await table.getPagedRows({ next_token: nextToken, max_rows: 200 });
-        rows.push(...(resp?.content || []));
-        nextToken = resp?.more_records ? resp?.next_token : null;
-      } while (nextToken);
-    } catch {
-      return [];
-    }
+    const rows = await readControlPages("LIST_ACTIVITY", { projectKey: wanted ? String(wanted) : null }, "events");
     return rows
       .map((r) => ({
         id: r.ROWID,
@@ -544,17 +491,18 @@ export class CatalystAuditRepository extends AuditRepository {
     const action = event.action || event.type || "event";
     const detail = event.reason || event.detail || "";
     const projectRef = event.projectRef || event.projectId || null;
-    const occurredAt = new Date().toISOString();
-    await writeAuditRow({ action, detail, projectRef, actorUserId: event.actorUserId });
+    await loadIdentity();
+    const recorded = await writeAuditRow({ action, detail, projectRef, requestId: event.requestId }, { required: true });
     return {
-      id: `evt_${Date.now()}`,
-      action,
-      type: action,
-      reason: detail,
-      detail,
-      projectRef,
-      occurred_at: occurredAt,
-      created_at: occurredAt,
+      id: recorded.ROWID,
+      action: recorded.Action,
+      type: recorded.Action,
+      reason: recorded.Detail,
+      detail: recorded.Detail,
+      projectRef: recorded.ProjectRef,
+      actor_user_id: recorded.ActorUserId,
+      occurred_at: recorded.OccurredAt,
+      created_at: recorded.CREATEDTIME || recorded.OccurredAt,
     };
   }
 }
@@ -609,42 +557,20 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
     return stratus.bucket(EVIDENCE_BUCKET);
   }
 
-  // Invoke the privileged evidence-lifecycle serverless function. The function
-  // re-derives the caller identity server-side and enforces authorization; the
-  // browser-supplied fields are advisory only.
   async callControl(action, payload = {}) {
-    let resp;
-    try {
-      resp = await fetch(EVIDENCE_CONTROL_FN, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, ...payload }),
-      });
-    } catch (error) {
-      throw new PlatformError(PLATFORM_ERROR_CODES.INTERNAL_ERROR, "Evidence control service is unavailable.", { cause: error });
-    }
-    let body = null;
-    try { body = await resp.json(); } catch { /* non-JSON */ }
-    if (!resp.ok || body?.status === "DENIED" || body?.error) {
-      throw new PlatformError(
-        resp.status === 401 || resp.status === 403 ? PLATFORM_ERROR_CODES.FORBIDDEN : PLATFORM_ERROR_CODES.INTERNAL_ERROR,
-        body?.message || body?.error || `Evidence operation refused (${resp.status}).`,
-        { details: { status: resp.status, body } },
-      );
-    }
-    return body;
+    return callEvidenceControl(action, payload);
   }
 
   async getRow(evidenceId) {
-    const catalyst = await getCatalyst();
-    const resp = await catalyst.table.tableId(EVIDENCE_TABLE).rowId(String(evidenceId)).get();
-    const row = resp?.content;
-    if (!row) throw new PlatformError(PLATFORM_ERROR_CODES.NOT_FOUND, "Evidence was not found.");
-    return row;
+    const body = await this.callControl("GET_EVIDENCE", { evidenceId: String(evidenceId) });
+    return controlRecord(body.evidence, evidenceId);
   }
 
   mapRow(r) {
+    controlRecord(r);
+    if (!r.ObjectKey || !r.ObjectVersionId || r.BucketName !== EVIDENCE_BUCKET || r.StorageProvider !== "STRATUS") {
+      throw new PlatformError(PLATFORM_ERROR_CODES.STORAGE_UNAVAILABLE, "The evidence storage record is incomplete. Ask the project team to investigate.");
+    }
     const status = String(r.Status || "DRAFT").toUpperCase();
     // DB uses DRAFT/VERIFIED; the UI's review controls key off "submitted"/"verified".
     const reviewStatus = status === "VERIFIED" ? "verified" : status === "REJECTED" ? "rejected" : "submitted";
@@ -671,19 +597,8 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
   }
 
   async listEvidence({ projectId } = {}) {
-    const catalyst = await getCatalyst();
-    const table = catalyst.table.tableId(EVIDENCE_TABLE);
-    const rows = [];
-    let nextToken;
-    try {
-      do {
-        const resp = await table.getPagedRows({ next_token: nextToken, max_rows: 200 });
-        rows.push(...(resp?.content || []));
-        nextToken = resp?.more_records ? resp?.next_token : null;
-      } while (nextToken);
-    } catch {
-      return [];
-    }
+    if (!projectId) return [];
+    const rows = await readControlPages("LIST_EVIDENCE", { projectKey: String(projectId) }, "evidence");
     return rows
       .filter((r) => !projectId || String(r.ProjectKey) === String(projectId))
       .map((r) => this.mapRow(r))
@@ -703,6 +618,14 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
     if (!input.projectId) {
       throw new PlatformError(PLATFORM_ERROR_CODES.VALIDATION_FAILED, "A project is required for evidence upload.");
     }
+    // Keep the same logical upload when registration loses its acknowledgement.
+    // This context is in memory; a page reload is a separate recovery case.
+    const fingerprint = JSON.stringify([identity.zuid, String(input.projectId), input.checksumSha256, input.filename || input.title, input.sizeBytes, input.photoType, input.caption]);
+    const existing = [...this.pending.entries()].find(([, pending]) => pending.fingerprint === fingerprint);
+    if (existing) {
+      const [evidenceId, pending] = existing;
+      return { evidenceId, storagePath: evidenceId, signedToken: evidenceId, objectKey: pending.objectKey, uploadDisabled: false, publicUrl: null };
+    }
     const evidenceId = input.evidenceId || `EV-${uuid()}`;
     const objectKey = buildEvidenceObjectKey({
       zuid: identity.zuid,
@@ -710,7 +633,7 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
       evidenceKey: evidenceId,
       fileName: input.filename || input.title || "evidence",
     });
-    this.pending.set(evidenceId, { input, objectKey, uploaded: false });
+    this.pending.set(evidenceId, { input, objectKey, uploaded: false, ownerZuid: identity.zuid, fingerprint });
     return { evidenceId, storagePath: evidenceId, signedToken: evidenceId, objectKey, uploadDisabled: false, publicUrl: null };
   }
 
@@ -723,6 +646,8 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
     if (!file) {
       throw new PlatformError(PLATFORM_ERROR_CODES.VALIDATION_FAILED, "An evidence file is required.");
     }
+    if ((await loadIdentity()).zuid !== pending.ownerZuid) throw new PlatformError(PLATFORM_ERROR_CODES.FORBIDDEN, "The account changed. Prepare this upload again.");
+    if (pending.uploaded) return { uploaded: true, objectKey: pending.objectKey, publicUrl: null };
     await getCatalyst();
     try { onProgress?.(10); } catch { /* ignore */ }
     try {
@@ -755,15 +680,13 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
       throw new PlatformError(PLATFORM_ERROR_CODES.CONFLICT, "The evidence binary was not uploaded. Retry the upload.");
     }
     const input = pending.input || {};
+    if ((await loadIdentity()).zuid !== pending.ownerZuid) throw new PlatformError(PLATFORM_ERROR_CODES.FORBIDDEN, "The account changed. Prepare this upload again.");
     // The server function re-derives the caller, verifies the object exists under
     // draft/<callerZUID>/..., FORCES the trusted fields (UploadedBy, Status=DRAFT,
-    // StorageProvider, BucketName, RevisionNo), writes the metadata row as the caller
-    // (User-scope ownership), appends evidence_uploaded, and returns the canonical
-    // record. The browser never writes trusted Evidence metadata directly. On failure
-    // the function removes the orphan draft object (end users have no DeleteObject).
-    let body;
-    try {
-      body = await this.callControl("FINALIZE_UPLOAD", {
+    // StorageProvider, BucketName, RevisionNo), writes private metadata only after
+    // checking project ownership, and returns the confirmed record. On an ambiguous
+    // response the same context remains available for a safe registration retry.
+    const body = await this.callControl("FINALIZE_UPLOAD", {
         evidenceKey: evidenceId,
         projectKey: String(input.projectId || ""),
         objectKey: pending.objectKey,
@@ -774,26 +697,20 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
         sha256: checksumSha256 || input.checksumSha256 || "",
         caption: input.caption || "",
       });
-    } finally {
-      this.pending.delete(evidenceId);
-    }
-    const rec = body?.evidence || null;
-    return rec
-      ? this.mapRow(rec)
-      : { id: body?.rowId || null, evidenceKey: evidenceId, status: "DRAFT", reviewStatus: "submitted", objectKey: pending.objectKey };
+    const result = this.mapRow(body.evidence);
+    this.pending.delete(evidenceId);
+    return result;
   }
 
   // Verified/locked transition — privileged, server-enforced.
   async reviewEvidence({ evidenceId, status } = {}) {
     if (status === "verified") {
       const body = await this.callControl("VERIFY_EVIDENCE", { evidenceId });
-      const row = await this.getRow(evidenceId).catch(() => null);
-      return row ? this.mapRow(row) : { id: evidenceId, reviewStatus: "verified", status: "VERIFIED", ...body };
+      return this.mapRow(controlRecord(body.evidence, evidenceId));
     }
     if (status === "rejected") {
       const body = await this.callControl("REJECT_EVIDENCE", { evidenceId });
-      const row = await this.getRow(evidenceId).catch(() => null);
-      return row ? this.mapRow(row) : { id: evidenceId, reviewStatus: "rejected", status: "REJECTED", ...body };
+      return this.mapRow(controlRecord(body.evidence, evidenceId));
     }
     throw new PlatformError(PLATFORM_ERROR_CODES.VALIDATION_FAILED, "Evidence review must be verified or rejected.");
   }
@@ -806,7 +723,7 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
     if (!row.ObjectKey) return { signedUrl: null, publicUrl: null };
     try {
       const resp = assertCatalystOk(
-        await this.bucket().getObject(row.ObjectKey, {}).start(),
+        await this.bucket().getObject(row.ObjectKey, { versionId: row.ObjectVersionId }).start(),
         PLATFORM_ERROR_CODES.INTERNAL_ERROR,
         "Could not download the evidence object.",
       );
@@ -822,7 +739,9 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
   // Deletion is lifecycle-gated and server-enforced; never a browser deleteObject.
   async deleteEvidence({ evidenceId, reason } = {}) {
     const body = await this.callControl("DELETE_DRAFT", { evidenceId, reason: reason || "removed" });
-    return { deleted: true, evidenceId, publicUrl: null, ...body };
+    controlRecord(body.evidence, evidenceId);
+    if (body.deleted !== true || body.evidence.Status !== "DELETED") throw new PlatformError(PLATFORM_ERROR_CODES.STORAGE_UNAVAILABLE, "Evidence removal was not confirmed.");
+    return { deleted: true, evidenceId, publicUrl: null };
   }
 }
 
@@ -830,7 +749,6 @@ export class CatalystEvidenceRepository extends EvidenceRepository {
 // Platform factory
 // ---------------------------------------------------------------------------
 export function createCatalystPlatform(options = {}) {
-  const storage = options.storage;
   return assertPlatform({
     mode: "catalyst",
     cloudEnabled: true,
@@ -839,8 +757,7 @@ export function createCatalystPlatform(options = {}) {
     projects: new CatalystProjectRepository(),
     audit: new CatalystAuditRepository(),
     evidence: new CatalystEvidenceRepository(),
-    // Reused local repositories until these entities are migrated to DataStore.
-    reviews: new LocalDemoReviewRepository(storage),
-    quotes: new LocalDemoQuoteRepository(storage),
+    reviews: new UnavailableCloudReviewRepository(),
+    quotes: new UnavailableCloudQuoteRepository(),
   });
 }

@@ -37,7 +37,10 @@ export function assertBrowserSafeSupabaseKey(key) {
 
 export function resolvePlatformConfig(env = {}) {
   const requested = String(env.VITE_VOLTFLOW_PROVIDER || "local-demo").trim().toLowerCase();
-  const mode = PROVIDER_MODES.includes(requested) ? requested : "local-demo";
+  if (!PROVIDER_MODES.includes(requested)) {
+    throw new PlatformError(PLATFORM_ERROR_CODES.NOT_CONFIGURED, "The selected platform provider is not recognised. Check the application configuration.");
+  }
+  const mode = requested;
   if (mode === "local-demo") {
     return {
       mode,

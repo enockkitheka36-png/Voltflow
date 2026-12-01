@@ -186,6 +186,7 @@ export class SupabaseAuthProvider extends AuthProvider {
 }
 
 export class SupabaseProjectRepository extends ProjectRepository {
+  get sharingSupport() { return { available: true }; }
   constructor(client) {
     super();
     this.client = client;
@@ -519,6 +520,7 @@ export class SupabaseAuditRepository extends AuditRepository {
 }
 
 export class SupabaseQuoteRepository extends QuoteRepository {
+  get support() { return { available: true }; }
   constructor(client) {
     super();
     this.client = client;
@@ -588,6 +590,7 @@ export class SupabaseQuoteRepository extends QuoteRepository {
 }
 
 export class SupabaseReviewRepository extends ReviewRepository {
+  get support() { return { available: true }; }
   constructor(client) {
     super();
     this.client = client;

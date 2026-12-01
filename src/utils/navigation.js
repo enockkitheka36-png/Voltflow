@@ -15,7 +15,7 @@ export const VALID_TABS = new Set([
   "battery", "inverter", "eng-compliance", "boq", "finance", "carbon", "installer-sim",
   "system-options", "proposal", "readiness", "storage", "feedback", "assistant",
   "delivery", "genset", "ev", "minigrid", "borehole", "compliance", "evidence",
-  "studio", "assets-lib", "bank-flow",
+  "studio", "assets-lib", "bank-flow", "water-heating", "energy-flow", "installation-design",
 ]);
 
 // v11.7.1 — Bank Pilot Mode: a deliberately minimal, guided surface. Bank users

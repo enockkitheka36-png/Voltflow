@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "builtAt": "2026-11-02T07:11:47.792Z",
+  "sourceFingerprint": "0d2f3c75b8856a159ec461646466ef1a1c2d380e153d39efb186f9ad918e277b",
+  "sourceFileCount": 181,
+  "configuredProvider": "catalyst",
+  "runtimeProviderPolicy": "Catalyst hosting selects the Catalyst provider; other origins use the configured provider.",
+  "applicationVersion": "Voltflow 11.8.1",
+  "calculationVersion": "11.8.3",
+  "releaseApproval": false
+}
