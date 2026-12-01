@@ -18,6 +18,7 @@ export class AuthProvider {
 }
 
 export class ProjectRepository {
+  get sharingSupport() { return { available: false, message: "External project sharing is not enabled in this workspace." }; }
   async listProjects() { return unimplemented("ProjectRepository", "listProjects"); }
   async loadProject() { return unimplemented("ProjectRepository", "loadProject"); }
   async createProject() { return unimplemented("ProjectRepository", "createProject"); }
@@ -43,6 +44,7 @@ export class EvidenceRepository {
 }
 
 export class QuoteRepository {
+  get support() { return { available: false }; }
   async recordDesignRevision() { return unimplemented("QuoteRepository", "recordDesignRevision"); }
   async createDraft() { return unimplemented("QuoteRepository", "createDraft"); }
   async issueQuote() { return unimplemented("QuoteRepository", "issueQuote"); }
@@ -64,6 +66,7 @@ export class AuditRepository {
 }
 
 export class ReviewRepository {
+  get support() { return { available: false }; }
   async listSubmissions() { return unimplemented("ReviewRepository", "listSubmissions"); }
   async createSubmission() { return unimplemented("ReviewRepository", "createSubmission"); }
   async transitionSubmission() { return unimplemented("ReviewRepository", "transitionSubmission"); }

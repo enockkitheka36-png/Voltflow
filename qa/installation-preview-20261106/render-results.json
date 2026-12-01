@@ -1,0 +1,23 @@
+{
+  "renderedAt": "2026-11-06T04:53:19.603Z",
+  "sourceFingerprint": "153651714f4d574048a48704ed08487187384ffc8eb14354f914d1f8af0c0a50",
+  "synthetic": true,
+  "derivedFromCurrentReactComponent": true,
+  "stages": 8,
+  "intentionalConflicts": [
+    "BMS_CURRENT",
+    "DC_DROP"
+  ],
+  "modelConflicts": 2,
+  "frameFiles": [
+    "qa/installation-preview-20261106/frames/stage-1.png",
+    "qa/installation-preview-20261106/frames/stage-2.png",
+    "qa/installation-preview-20261106/frames/stage-3.png",
+    "qa/installation-preview-20261106/frames/stage-4.png",
+    "qa/installation-preview-20261106/frames/stage-5.png",
+    "qa/installation-preview-20261106/frames/stage-6.png",
+    "qa/installation-preview-20261106/frames/stage-7.png",
+    "qa/installation-preview-20261106/frames/stage-8.png"
+  ],
+  "scope": "Server-rendered component and derived SVG/PNG frames. Does not replace browser playback, mobile, layer and download runtime checks."
+}

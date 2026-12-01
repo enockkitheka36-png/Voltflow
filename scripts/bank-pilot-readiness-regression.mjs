@@ -12,6 +12,7 @@ import { VIEW_MODES, normalizeViewMode } from "../src/utils/schemaMigration.js";
 import { SCENARIOS, buildScenarioProject } from "../src/utils/scenarios.js";
 import { APP_VERSION } from "../src/utils/schemaMigration.js";
 import { getWorkspaceNavigation } from "../src/utils/workspaceNavigation.js";
+import { PRESENTATION_PREVIEWS } from "../src/platform/workspaceProfiles.js";
 
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); console.log("  PASS: " + name); passed++; } catch (e) { console.error("  FAIL: " + name); console.error("    " + e.message); failed++; } }
@@ -76,8 +77,8 @@ test("11-14. Studio / Borehole / Proposal / Save-Load still present (not removed
 });
 
 test("Finance display label preserves saved modes and battery terminology", () => {
-  assert.match(app, /"bank", "🏦 Finance"/);
-  assert.doesNotMatch(app, /"bank", "🏦 (?:Bank|Financial)"/);
+  assert.strictEqual(PRESENTATION_PREVIEWS.find((entry) => entry.mode === "bank")?.label, "🏦 Finance preview");
+  assert.match(app, /PRESENTATION_PREVIEWS\.map/);
   assert.strictEqual(normalizeViewMode("bank"), "bank");
   assert.match(app, /label="Battery Bank"/);
 });

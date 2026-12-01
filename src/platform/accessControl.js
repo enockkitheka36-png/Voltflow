@@ -51,7 +51,7 @@ const ALL_INTERNAL_TABS = new Set([
   "battery", "inverter", "eng-compliance", "boq", "finance", "carbon", "installer-sim",
   "system-options", "proposal", "readiness", "storage", "feedback", "assistant", "delivery",
   "genset", "ev", "minigrid", "borehole", "compliance", "evidence", "studio", "assets-lib",
-  "bank-flow", "new-project", "accessories",
+  "bank-flow", "new-project", "accessories", "water-heating", "energy-flow", "installation-design",
 ]);
 
 export const ROLE_TAB_ALLOWLISTS = Object.freeze({

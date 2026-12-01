@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useVoltflowPlatform } from "./PlatformContext.jsx";
 import { checksumEvidenceFile } from "./evidenceAuthorization.js";
 import { BrandLogo } from "../components/BrandLogo.jsx";
+import SharedProjectWorkspace from "../components/workspace/SharedProjectWorkspace.jsx";
+import { getWorkspaceProfile, getWorkspaceRoute, getProjectSharingSupport } from "./workspaceProfiles.js";
 
 const page = {
   minHeight: "100vh",
@@ -77,7 +79,7 @@ function PortalHeader() {
         <BrandLogo style={{ height: "34px" }} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{activeMembership?.organisationName || "Voltflow"}</div>
-          <div style={{ fontSize: "0.72rem", opacity: 0.75, textTransform: "capitalize" }}>{activeMembership?.role || "member"}</div>
+          <div style={{ fontSize: "0.72rem", opacity: 0.75 }}>{getWorkspaceProfile(activeMembership?.role)?.title || "Role not configured"}</div>
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
@@ -188,45 +190,29 @@ function TechnicianPortal() {
 }
 
 function SharedVersionPortal({ audience }) {
-  const { platform, activeMembership } = useVoltflowPlatform();
-  const [versions, setVersions] = useState([]);
-  const [error, setError] = useState(null);
+  const { platform, activeMembership, authorization } = useVoltflowPlatform();
+  const support = getProjectSharingSupport(platform.projects);
+  const organisationId = activeMembership.organisationId;
+  const membershipId = activeMembership.id;
+  const userId = authorization?.userId;
+  const scope = JSON.stringify([organisationId, membershipId, userId, audience]);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const [state, setState] = useState({ scope: null, versions: [], loading: true, error: null });
   useEffect(() => {
     let active = true;
-    platform.projects.listSharedVersions({ organisationId: activeMembership.organisationId, audience })
-      .then((value) => { if (active) setVersions(value || []); })
-      .catch((nextError) => { if (active) setError(nextError); });
+    setState({ scope, versions: [], loading: support.available, error: null });
+    if (!support.available) return () => { active = false; };
+    if (!organisationId || !membershipId || !userId) {
+      setState({ scope, versions: [], loading: false, error: true });
+      return () => { active = false; };
+    }
+    platform.projects.listSharedVersions({ organisationId, audience })
+      .then((versions) => { if (active) setState({ scope, versions: Array.isArray(versions) ? versions : [], loading: false, error: !Array.isArray(versions) }); })
+      .catch(() => { if (active) setState({ scope, versions: [], loading: false, error: true }); });
     return () => { active = false; };
-  }, [platform, activeMembership, audience]);
-  return (
-    <main style={{ padding: "1rem", maxWidth: "1100px", margin: "0 auto" }}>
-      <h1 style={{ fontSize: "1.3rem", margin: "0 0 1rem" }}>{audience === "bank" ? "Shared bank packages" : "Shared project packages"}</h1>
-      {error && <div role="alert" style={{ ...section, borderColor: "#fda4af", color: "#9f1239" }}>{error.message}</div>}
-      {!error && versions.length === 0 && <div style={section}>No issued project versions have been shared with this account.</div>}
-      <div style={{ display: "grid", gap: "0.75rem" }}>
-        {versions.map((row) => {
-          const snapshot = row.snapshot || row.public_snapshot || {};
-          const project = snapshot.project || {};
-          const sizing = snapshot.sizing || {};
-          return (
-            <section key={row.project_version_id || row.id} style={section}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
-                <div><strong>{project.client || row.project_name || "Project package"}</strong><div style={{ color: "#526079", fontSize: "0.82rem" }}>{project.location || ""}</div></div>
-                <span style={{ fontSize: "0.78rem", color: "#526079" }}>Version {row.version_no || ""}</span>
-              </div>
-              <div style={{ marginTop: "0.8rem", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.6rem" }}>
-                <div><small>PV</small><div>{sizing.actualKwp ?? "Pending"} kWp</div></div>
-                <div><small>Battery</small><div>{sizing.batteryKwh ?? "Pending"} kWh</div></div>
-                <div><small>Investment</small><div>{Number.isFinite(Number(sizing.totalCost)) ? `KES ${Number(sizing.totalCost).toLocaleString()}` : "Pending"}</div></div>
-                <div><small>Issued</small><div>{row.issued_at ? new Date(row.issued_at).toLocaleDateString() : "Pending"}</div></div>
-              </div>
-              {snapshot.billLoadReconciliation?.message && <div style={{ marginTop: "0.8rem", fontSize: "0.8rem", color: "#526079" }}>{snapshot.billLoadReconciliation.message}</div>}
-            </section>
-          );
-        })}
-      </div>
-    </main>
-  );
+  }, [platform, organisationId, membershipId, userId, audience, scope, support.available, reloadVersion]);
+  const current = state.scope === scope ? state : { versions: [], loading: true, error: null };
+  return <SharedProjectWorkspace role={audience} support={support} {...current} onRefresh={() => setReloadVersion((value) => value + 1)} />;
 }
 
 export function SecureApplicationBoundary({ children }) {
@@ -241,11 +227,13 @@ export function SecureApplicationBoundary({ children }) {
   if (!context.activeMembership) {
     return <main style={{ ...page }}><PortalHeader /><div style={{ padding: "1rem" }}><div role="alert" style={section}>This account has no active organisation membership.</div></div></main>;
   }
-  const restricted = role === "technician" || role === "client" || role === "bank";
+  const route = getWorkspaceRoute(role);
+  if (route === "blocked") return <div style={page}><PortalHeader /><main className="vfr-workspace"><section className="vfr-panel" role="alert"><h1>Workspace access not configured</h1><p>Ask your organisation administrator to confirm your assigned role. No project workspace has been opened.</p></section></main></div>;
+  const restricted = route !== "internal";
   return (
     <div style={page}>
       <PortalHeader />
-      {role === "technician" ? <TechnicianPortal /> : role === "client" ? <SharedVersionPortal audience="client" /> : role === "bank" ? <SharedVersionPortal audience="bank" /> : children}
+      {route === "field" ? <TechnicianPortal /> : route === "client" ? <SharedVersionPortal audience="client" /> : route === "financier" ? <SharedVersionPortal audience="bank" /> : children}
       {!restricted && null}
     </div>
   );

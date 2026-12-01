@@ -1,6 +1,8 @@
 import React from "react";
 import { BrandLogo } from "../BrandLogo.jsx";
 import "./workspace.css";
+import "./RoleWorkspaces.css";
+import { getWorkspaceProfile } from "../../platform/workspaceProfiles.js";
 
 const workflow = [
   ["Plan", "Capture the client, site and energy needs."],
@@ -10,15 +12,16 @@ const workflow = [
 ];
 
 export function WorkspaceHome({ onNewProject, onOpenSaved, onImport, onDemo, onEnergyUpload,
-  lastProject, onContinueLast, savedCount, cloudEnabled, pausedProject, onResumeCurrent, children }) {
+  lastProject, onContinueLast, savedCount, cloudEnabled, pausedProject, onResumeCurrent, workspaceRole = "engineer", sharingSupport, children }) {
   const canResume = Boolean(pausedProject || lastProject);
+  const workspaceProfile = getWorkspaceProfile(workspaceRole);
   const projectName = pausedProject?.client || lastProject?.name || "Untitled project";
   return (
     <div className="vfw-home">
       <section className="vfw-welcome" aria-labelledby="workspace-welcome-title">
         <div className="vfw-welcome-copy">
           <BrandLogo style={{ height: "48px", maxWidth: "100%" }} />
-          <p className="vfw-eyebrow">YOUR SOLAR PROJECT WORKSPACE</p>
+          <p className="vfw-eyebrow">{workspaceProfile?.title || "Your solar project workspace"}</p>
           <h1 id="workspace-welcome-title">Less searching.<br />More moving forward.</h1>
           <p>From first site visit to client proposal, keep your solar project in one clear workflow.</p>
           <div className="vfw-welcome-actions">
@@ -68,6 +71,7 @@ export function WorkspaceHome({ onNewProject, onOpenSaved, onImport, onDemo, onE
           </button>)}
         </div>
       </section>
+      <details className="vfw-collaboration"><summary>One project, three connected workspaces</summary><div className="vfw-collaboration-grid"><div><h3>Engineering & design</h3><p>Keep planning, sizing, checking and design versions in one technical workspace. Qualified sign-off remains a separate action.</p></div><div><h3>Client</h3><p>A simpler view of the specific proposal and project information shared with the client. No access to working designs or internal margins.</p></div><div><h3>Financier</h3><p>Invite-only access to approved project versions for funding review. Internal finance tools stay with your team; lending decisions stay with the financier.</p></div></div><p className="vfw-collaboration-status">{sharingSupport?.available === true ? "Sharing tools are available for this provider. Server permissions, approval and revocation must be verified before external use." : cloudEnabled ? sharingSupport?.message || "External invitations are not enabled for this workspace." : "Local demo only: no invitations are sent and no project data is shared."}</p></details>
       {children}
     </div>
   );

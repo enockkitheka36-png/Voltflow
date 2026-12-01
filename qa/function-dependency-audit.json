@@ -1,0 +1,27 @@
+{
+  "lockfileSha256": "5394c7230c9098f53f87303592bf7c43b8cbc094b6a114c3a0f6182b7b7deceb",
+  "checkedAt": "2026-11-05T09:31:55.1963428Z",
+  "report": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {},
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 7,
+        "dev": 0,
+        "optional": 0,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 6
+      }
+    }
+  },
+  "exitCode": 0
+}

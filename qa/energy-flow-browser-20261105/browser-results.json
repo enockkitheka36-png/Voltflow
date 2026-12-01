@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-05",
+  "url": "http://127.0.0.1:4192/",
+  "data": "Synthetic local example",
+  "checks": {
+    "pshHalving": {
+      "status": "PASS",
+      "from": 5.6,
+      "to": 2.8,
+      "solarKwhFrom": 10.34,
+      "solarKwhTo": 5.17
+    },
+    "gridTiedOutage": {
+      "status": "PASS",
+      "servedKw": 0,
+      "unservedDailyKwh": 11.09
+    },
+    "applianceHandoff": {
+      "status": "PASS",
+      "watts": 100,
+      "dayHours": 2,
+      "nightHours": 4,
+      "deltaKwh": 0.6,
+      "preparedTwice": true,
+      "addedRows": 1,
+      "appliedRows": 8,
+      "appliedDailyKwh": 11.69
+    },
+    "savedExample": "SYNTHETIC Energy Flow QA 2026-11-05",
+    "componentExplanation": "PASS",
+    "playbackAndPause": {
+      "status": "PASS",
+      "hourAfterPlayback": 14,
+      "allActiveAnimationStates": "paused"
+    },
+    "desktop1280": {
+      "clientWidth": 1272,
+      "scrollWidth": 1272
+    },
+    "phone390": {
+      "clientWidth": 382,
+      "scrollWidth": 382
+    },
+    "defaultViewportRestored": {
+      "clientWidth": 630,
+      "scrollWidth": 630
+    }
+  },
+  "scope": "Local UI observations only. No vendor device or hosted deployment proof."
+}

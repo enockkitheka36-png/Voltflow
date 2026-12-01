@@ -1,0 +1,12 @@
+{
+  "deployment": {
+    "name": "voltflow-evidence-control",
+    "stack": "node22",
+    "type": "advancedio",
+    "env_variables": {
+      "VOLTFLOW_EVIDENCE_BUCKET": "voltflow-evidence-941921258",
+      "VOLTFLOW_ALLOWED_ORIGIN": "https://project-rainfall-941921258.development.catalystserverless.com"
+    }
+  },
+  "execution": { "main": "index.js" }
+}

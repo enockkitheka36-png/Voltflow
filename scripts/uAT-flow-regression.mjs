@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { buildScenarioProject, SCENARIOS } from "../src/utils/scenarios.js";
 import { isTabAllowedInView } from "../src/utils/navigation.js";
 import { APP_VERSION } from "../src/utils/schemaMigration.js";
+import { PRESENTATION_PREVIEWS } from "../src/platform/workspaceProfiles.js";
 
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); console.log("  PASS: " + name); passed++; } catch (e) { console.error("  FAIL: " + name); console.error("    " + e.message); failed++; } }
@@ -43,7 +44,9 @@ test("Scenario 9-10: export + import present", () => {
 });
 
 test("Scenario 11-12: Client View + Finance view selectable", () => {
-  assert.ok(/"client", "👤 Client"/.test(app) && /"bank", "🏦 Finance"/.test(app), "view-mode toggle offers client + finance");
+  assert.strictEqual(PRESENTATION_PREVIEWS.find((entry) => entry.mode === "client")?.label, "👤 Client preview");
+  assert.strictEqual(PRESENTATION_PREVIEWS.find((entry) => entry.mode === "bank")?.label, "🏦 Finance preview");
+  assert.ok(/PRESENTATION_PREVIEWS\.map/.test(app), "preview toggle is wired to the tested choices");
   assert.strictEqual(isTabAllowedInView("bank-flow", "bank"), true);
   assert.strictEqual(isTabAllowedInView("bank-flow", "engineer"), true, "engineer can also open it");
 });

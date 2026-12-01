@@ -1,0 +1,299 @@
+Browser tab: 3, Title: "Cloudscale - Catalyst", URL: "https://console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014082/schema".
+0 AXWebArea Cloudscale - Catalyst, URL: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014082/schema
+	1 container
+		2 container outlet
+			3 container
+				4 link Description: Zoho Catalyst, Value: console.catalyst.zoho.com/baas/941921258/index
+				5 container zcat-services-list
+					6 heading Services, Value: 6
+						7 text Services
+					8 content list
+						632 link Description: Serverless Serverless, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/serverless/function
+						633 link Description: Cloud Scale Cloud Scale, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables
+						634 link Description: DevOps DevOps, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/devops/app-alerts
+						635 link Description: Job Scheduling Job Scheduling, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/jobscheduling/home
+						636 link Description: Zia Zia, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/zia/face-analytics
+						637 link Description: Slate Slate, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/slate
+						638 link Description: QuickML QuickML, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/quickml
+						639 link Description: SmartBrowz SmartBrowz, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/smartbrowz
+						12 button More Services, ID: nine_button
+					13 container
+						14 link Description: Pipelines, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/pipeline
+						15 link Description: CodeLib, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/codelib
+			16 container leftMenubar
+				17 link Description: Cloud Scale, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale
+				18 container feature_list
+					19 container
+						20 text STORAGE
+						21 content list
+							22 link Description: Data Store, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables
+							23 link Description: NoSQL, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/nosql
+							24 link Description: File Store, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/filestore
+							25 link Description: Stratus, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/stratus
+							26 link Description: Cache, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/cache
+							27 link Description: Search, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/search/node
+					28 container
+						29 text SECURITY & IDENTITY
+						30 content list
+							31 link Description: Authentication, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/authentication/users
+							32 link Description: API Gateway, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/api-gateway
+							33 link Description: Connections NEW, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/connections
+					34 container
+						35 text TRIGGERS
+						36 content list
+							37 link Description: Cron, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/cron
+					38 container
+						39 text NOTIFY
+						40 content list
+							41 link Description: Data Streams NEW, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastreams
+							42 link Description: Mail, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/mail/configuration/email
+							43 link Description: Push Notifications, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/push-notifications/web
+					44 container
+						45 text HOST & MANAGE
+						46 content list
+							47 link Description: Web Client Hosting, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/web-client-hosting
+							48 link Description: Domain Mappings, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/domain-mapping
+			49 container Project-Rainfall
+				50 heading P, Value: 2
+					51 text P
+				52 link Description: Project-Rainfall, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#, ID: project_name
+			53 container rightPanelDiv
+				54 container
+					55 search text field (settable)
+					835 container
+						836 text Ctrl+K Ctrl+K
+					58 image zcat-icon-coin
+					59 image zcat-icon-closefreetier
+					60 image zcat-icon-giftbox
+					61 image zcat-icon-whitegiftbox
+					62 image zcat-icon-pricingcrown
+					63 image
+					64 text Get $250 credits
+					65 container freeTierPricingAlert
+						66 image
+						67 image
+						68 heading Earn free credits!, Value: 3
+							69 text Earn free credits!
+						70 text Configure your payment method and get free credits worth $250 immediately.
+					71 button Deploy to Production
+					72 image
+					73 text 2
+					74 link console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/settings/project/general
+				75 container rightPanelDynamic
+					76 container
+						77 text Data Store
+						78 link Description: Help, Value: docs.catalyst.zoho.com/en/cloud-scale/help/data-store/introduction/
+					79 content list
+						80 link Tables
+							81 text Tables
+						82 link Description: ZCQL Console, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/zcql_console
+						83 link Description: OLAP Database, ID: ds_olap_topbar_tab, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/olap
+					84 container ds_dataview_container
+						85 container
+							86 text Tables List
+							87 button New Table, ID: create_table_btn
+							88 text field (settable) ds_search_table
+							89 content list
+								90 container
+									91 link Description: Evidence, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000023012/schema
+								92 container
+									93 link Description: ProjectVersions, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014456/schema
+								94 container
+									95 link Description: AuditEvents, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014082/schema
+								96 container
+									97 link Description: Projects, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000020003/schema
+						98 container ds_centerview
+							99 content list
+								100 link Description: Schema View, Value: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014082/schema
+								101 link Description: Scopes & Permissions, Value: …
+								102 link Description: Data View, Value: …
+							642 container
+								643 text AuditEvents
+								644 text Table ID : 131106000000014082
+								645 text field (settable) ds_search_column
+								646 button New Column
+								647 container comm_lv_tab_cnt
+									648 table
+										649 row
+											650 cell
+												651 text Column Id
+											652 cell
+												653 text Column Name
+											654 cell
+												655 text Data Type
+											656 cell
+												657 text Default value
+											658 cell
+												659 text Search Indexed
+											660 cell
+												661 text Is Unique
+											662 cell
+												663 text Is Mandatory
+											664 cell
+												665 text PII/ePHI
+										666 row
+											667 cell
+												668 text 131106000000014083
+											669 cell
+												670 text ROWID
+											671 cell
+												672 text bigint
+											673 cell
+												674 text false
+											675 cell
+												676 text false
+											677 cell
+												678 text false
+											679 cell
+												680 text false
+										681 row
+											682 cell
+												683 text 131106000000014084
+											684 cell
+												685 text CREATORID
+											686 cell
+												687 text bigint
+											688 cell
+												689 text true
+											690 cell
+												691 text false
+											692 cell
+												693 text false
+											694 cell
+												695 text false
+										696 row
+											697 cell
+												698 text 131106000000014085
+											699 cell
+												700 text CREATEDTIME
+											701 cell
+												702 text datetime
+											703 cell
+												704 text true
+											705 cell
+												706 text false
+											707 cell
+												708 text false
+											709 cell
+												710 text false
+										711 row
+											712 cell
+												713 text 131106000000014086
+											714 cell
+												715 text MODIFIEDTIME
+											716 cell
+												717 text datetime
+											718 cell
+												719 text true
+											720 cell
+												721 text false
+											722 cell
+												723 text false
+											724 cell
+												725 text false
+										726 row
+											727 cell
+												728 text 131106000000014441
+											729 cell
+												730 text ProjectRef
+											731 cell
+												732 text varchar
+											733 cell
+												734 text false
+											735 cell
+												736 text false
+											737 cell
+												738 text false
+											739 cell
+												740 text false
+											741 cell
+												742 button  
+										743 row
+											744 cell
+												745 text 131106000000014443
+											746 cell
+												747 text Action
+											748 cell
+												749 text varchar
+											750 cell
+												751 text false
+											752 cell
+												753 text false
+											754 cell
+												755 text false
+											756 cell
+												757 text false
+											758 cell
+												759 button  
+										760 row
+											761 cell
+												762 text 131106000000014445
+											763 cell
+												764 text Detail
+											765 cell
+												766 text text
+											767 cell
+												768 text false
+											769 cell
+												770 text false
+											771 cell
+												772 text false
+											773 cell
+												774 text false
+											775 cell
+												776 button  
+										777 row
+											778 cell
+												779 text 131106000000014447
+											780 cell
+												781 text ActorUserId
+											782 cell
+												783 text varchar
+											784 cell
+												785 text false
+											786 cell
+												787 text false
+											788 cell
+												789 text false
+											790 cell
+												791 text false
+											792 cell
+												793 button  
+										794 row
+											795 cell
+												796 text 131106000000014449
+											797 cell
+												798 text OccurredAt
+											799 cell
+												800 text varchar
+											801 cell
+												802 text false
+											803 cell
+												804 text false
+											805 cell
+												806 text false
+											807 cell
+												808 text false
+											809 cell
+												810 button  
+										837 row
+											841 cell
+												842 text 131106000000052008
+											843 cell
+												844 text EventKey
+											845 cell
+												846 text varchar
+											847 cell
+												848 text false
+											849 cell
+												850 text true
+											851 cell
+												852 text false
+											853 cell
+												854 text false
+											838 cell
+												839 button  
+									840 text varchar
+			536 container Description: lyte modal, ID: ai_agent_ready_modal
+
+The focused UI element is 0 AXWebArea Cloudscale - Catalyst, URL: console.catalyst.zoho.com/baas/941921258/project/131106000000014024/Development#/cloudscale/datastore/tables/131106000000014082/schema

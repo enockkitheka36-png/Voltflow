@@ -5,6 +5,12 @@ import EquipmentMatchingPanel from "./components/EquipmentMatchingPanel.jsx";
 import ElectricityTariffPanel from "./components/ElectricityTariffPanel.jsx";
 import SitePhotoGallery from "./components/SitePhotoGallery.jsx";
 import ResidentialEvPlanner from "./components/ResidentialEvPlanner.jsx";
+import WaterHeatingPlanner, { WaterHeatingSummary } from "./components/WaterHeatingPlanner.jsx";
+import EnergyFlowDesigner from "./components/EnergyFlowDesigner.jsx";
+import InstallationDesigner from "./components/InstallationDesigner.jsx";
+import {PhoneField, LocationFields} from "./components/ContactLocationFields.jsx";
+import {SHARED_PROJECT_FIELDS, projectIdentityToSurvey, resolveSavedIdentity, normalizeContactPhone} from "./utils/contactLocation.js";
+import { createDefaultWaterHeating, normalizeWaterHeating, gateWaterHeatingSizing, waterHeatingReportSection } from "./utils/waterHeating.js";
 import ImpactEquivalents from "./components/ImpactEquivalents.jsx";
 import InstalledAssetRegister from "./components/InstalledAssetRegister.jsx";
 import { countSitePhotos } from "./utils/sitePhotos.js";
@@ -15,6 +21,9 @@ import { computePaybackScenarios } from "./utils/paybackScenarios.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing, tariffToday } from "./utils/electricityTariff.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, equipmentBankLimits, gateEquipmentSizing } from "./utils/equipmentMatching.js";
 import { WorkspaceHome } from "./components/workspace/WorkspaceHome.jsx";
+import { getWorkspaceProfile, getProjectSharingSupport, PRESENTATION_PREVIEWS } from "./platform/workspaceProfiles.js";
+import { repositorySupport } from "./platform/unavailableRepositories.js";
+import CloudWorkflowUnavailable from "./components/CloudWorkflowUnavailable.jsx";
 import { WorkspaceNavigation } from "./components/workspace/WorkspaceNavigation.jsx";
 import { WorkspaceHeader } from "./components/workspace/WorkspaceHeader.jsx";
 import { getWorkspaceNavigation } from "./utils/workspaceNavigation.js";
@@ -355,6 +364,7 @@ const emissionFactors = {
 const defaultProject = {
   client: "",
   location: "",
+  country: "Kenya", county: "", area: "", contactPhone: "", contactEmail: "", phoneCountryCode: "+254",
   preparedBy: "Solarise Engineer",
   systemType: "",
   phase: "",
@@ -495,6 +505,7 @@ const defaultProject = {
   viewMode: "engineer",           // v11.4 presentation mode: engineer | client | technician
   delivery: null,                 // v11.5 Voltflow Delivery — created on project activation
   borehole: createDefaultBorehole(), // v11.6 Solar Borehole & Water Pumping specialist module
+  waterHeating: createDefaultWaterHeating(),
   evidence: createDefaultEvidence(),        // v11.7 canonical project evidence record
   compliance: createDefaultCompliance(),    // v11.7 Kenya-first compliance workspace
   pilotEvidence: createDefaultPilotEvidence(), // v11.7 measurable pilot KPIs
@@ -547,6 +558,7 @@ const countyToSiteProfile = {
 const defaultSurvey = {
   clientName: "",
   phone: "",
+  phoneCountryCode: "+254", country: "Kenya", area: "",
   email: "",
   siteAddress: "",
   county: "",            // v11.4.1 — no assumed county on a clean start
@@ -713,6 +725,8 @@ function normalizeLoadedRecord(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const normalizedProjectRef = normalizeProjectRef(r.projectRef, r);
   const mergedProject = { ...defaultProject, ...(r.project && typeof r.project === "object" ? r.project : {}) };
+  const identity = resolveSavedIdentity(r.project || {}, r.survey || {});
+  Object.assign(mergedProject, identity);
   mergedProject.sizingMode = normalizeSizingMode(mergedProject.sizingMode);
   mergedProject.blueprint  = normalizeBlueprintAssumptions(mergedProject.blueprint);
   mergedProject.quoteStage = normalizeQuoteStage(mergedProject.quoteStage);
@@ -730,6 +744,7 @@ function normalizeLoadedRecord(raw) {
   // v11.6 — Solar Borehole module + inverter-coherence fields. Old projects get
   // safe defaults so every borehole/inverter screen renders without error.
   mergedProject.borehole = normalizeBorehole(mergedProject.borehole);
+  mergedProject.waterHeating = normalizeWaterHeating(mergedProject.waterHeating);
   // v11.7 — evidence record, compliance workspace, pilot KPIs (old projects → defaults)
   mergedProject.evidence = normalizeEvidence(mergedProject.evidence);
   mergedProject.compliance = normalizeCompliance(mergedProject.compliance);
@@ -753,7 +768,7 @@ function normalizeLoadedRecord(raw) {
   if (!(Number(mergedProject.surgeDiversityFactor) > 0)) mergedProject.surgeDiversityFactor = DEFAULT_SURGE_DIVERSITY;
   return {
     project:             mergedProject,
-    survey:              normalizeSurvey(r.survey),
+    survey:              normalizeSurvey({...r.survey, ...projectIdentityToSurvey(identity)}),
     simulation:          normalizeSimulation(r.simulation),
     loadAssessmentMode:  normalizeLoadAssessmentMode(r.loadAssessmentMode),
     loadItemsV2:         resolveLoadItemsV2(r) || migrateLegacyLoadsToV2(defaultLoads),
@@ -1639,7 +1654,7 @@ function useSizing(projectInput, loads) {
       sizingResult.quoteReady = false;
       sizingResult.quoteBlockedReason = "Inverter engineering review required";
     }
-    return gateTariffSizing(gateEquipmentSizing(project, loadInventoryBlocked ? applyLoadInventoryGate(sizingResult, quoteBlockedReason) : sizingResult), tariffModel);
+    return gateWaterHeatingSizing(project, gateTariffSizing(gateEquipmentSizing(project, loadInventoryBlocked ? applyLoadInventoryGate(sizingResult, quoteBlockedReason) : sizingResult), tariffModel), loads);
   }, [projectInput, loads, tariffToday()]);
 }
 
@@ -1655,6 +1670,7 @@ function Field({ label, value, onChange, type = "text", step = "any", suffix, mi
           // blur, never feeds NaN to calculations. onChange(number) contract
           // is unchanged so all existing call sites keep working.
           <SmartNumberField
+            ariaLabel={label}
             value={value}
             onChange={onChange}
             min={min}
@@ -1665,6 +1681,7 @@ function Field({ label, value, onChange, type = "text", step = "any", suffix, mi
           />
         ) : (
           <input
+            aria-label={label}
             type={type}
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -1687,7 +1704,7 @@ function SelectField({ label, value, onChange, options, help, disabled = false }
   return (
     <div className="field-group">
       <span className="field-label">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="select-input" disabled={disabled}>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="select-input" disabled={disabled}>
         {options.map((o) => (
           <option key={o.value ?? o} value={o.value ?? o}>
             {o.label ?? o}
@@ -1738,6 +1755,7 @@ function Metric({ label, value, hint, danger, good }) {
 
 function Sidebar({ active, setActive, project, sidebarOpen, setSidebarOpen, viewMode, setViewMode, hasActiveProject, onExitToStart, actorRole, enforceRoleAccess = false }) {
   const nav = (key) => { setActive(key); setSidebarOpen(false); };
+  const workspaceProfile = getWorkspaceProfile(actorRole);
   const groups = getWorkspaceNavigation({ viewMode, project,
     canAccess: (key) => !enforceRoleAccess || isTabAllowedForRole(key, actorRole) });
   return (
@@ -1760,18 +1778,20 @@ function Sidebar({ active, setActive, project, sidebarOpen, setSidebarOpen, view
       {/* v11.4 — view mode switches WHAT IS SHOWN only; nothing is recalculated
           and every tab stays reachable by returning to Engineer view. */}
       <div style={{ marginBottom: "1rem" }}>
-        <div className="sidebar-section-label" style={{ marginTop: 0 }}>View mode</div>
-        <div className="vf-viewmode-bar" role="group" aria-label="View mode">
-          {[["engineer", "⚙ Engineer"], ["client", "👤 Client"], ["technician", "🔧 Technician"], ["bank", "🏦 Finance"]].map(([mode, label]) => (
+        <div className="vfw-workspace-context"><strong>{enforceRoleAccess ? workspaceProfile?.title || "Workspace" : "Engineering & design demo"}</strong>{enforceRoleAccess ? "Your account role determines access." : "One project workflow, with audience previews."}</div>
+        <div className="sidebar-section-label" style={{ marginTop: 0 }}>Presentation preview</div>
+        <div className="vf-viewmode-bar" role="group" aria-label="Presentation preview">
+          {PRESENTATION_PREVIEWS.map(({ mode, label }) => (
             <button key={mode}
               className={`vf-viewmode-btn ${viewMode === mode ? "active" : ""}`}
               aria-pressed={viewMode === mode}
               onClick={() => setViewMode(mode)}
-              title={`${label.split(" ")[1]} view`}>
+              title={`${label} — presentation only`}>
               {label}
             </button>
           ))}
         </div>
+        <p className="vfw-preview-note-access">Previewing does not change your role, send invitations or share this project.</p>
       </div>
       {/* v11.4.1 — no navigation until a project is active: the start screen is
           the only way in, so tabs can't be opened against an empty project. */}
@@ -2236,15 +2256,16 @@ function Dashboard({ project, sizing, setActive, readiness, advisory, governance
   );
 }
 
-function ProjectInputs({ project, setProject, setActive }) {
+function ProjectInputs({ project, setProject, setActive, onIdentityChange }) {
   const update = (k, v) => {
+    if (SHARED_PROJECT_FIELDS.includes(k)) { onIdentityChange({[k]:v}); return; }
     setProject((p) => ({ ...p, [k]: v }));
     // Reset to dashboard when switching system type so hidden specialist tabs don't show blank (Audit C3)
     if (k === "systemType") setActive("dashboard");
   };
   const applySite = (site) => {
     const s = siteProfiles[site];
-    setProject((p) => ({ ...p, siteProfile: site, psh: s.psh, cellTemp: s.cellTemp, soilingLoss: s.soilingLoss, minTemp: s.minTemp, altitude: s.altitude, location: site }));
+    setProject((p) => ({ ...p, siteProfile: site, psh: s.psh, cellTemp: s.cellTemp, soilingLoss: s.soilingLoss, minTemp: s.minTemp, altitude: s.altitude }));
   };
   const applyChemistry = (chem) => {
     const c = batteryChemistries[chem];
@@ -2256,10 +2277,13 @@ function ProjectInputs({ project, setProject, setActive }) {
         <div className="form-grid">
           <Field label="Client / Company" value={project.client} onChange={(v) => update("client", v)} />
           <Field label="Prepared By" value={project.preparedBy} onChange={(v) => update("preparedBy", v)} />
+          <PhoneField value={project.contactPhone} callingCode={project.phoneCountryCode} onChange={v=>update("contactPhone",v)} onCodeChange={v=>update("phoneCountryCode",v)} />
+          <Field label="Contact email" type="email" value={project.contactEmail} onChange={v=>update("contactEmail",v)} />
           <SelectField label="System Type" value={project.systemType} onChange={(v) => update("systemType", v)} options={["Solar PV – Hybrid", "Off-grid", "EV charging", "Genset hybrid", "Mini-grid"]} />
           <SelectField label="Phase" value={project.phase} onChange={(v) => update("phase", v)} options={["Single Phase (230V)", "Three Phase (400V)"]} />
           <SelectField label="Kenya Site Profile" value={project.siteProfile} onChange={applySite} options={Object.keys(siteProfiles)} help="Auto-fills PSH, cell temperature, soiling, altitude and minimum temperature." />
-          <Field label="Location / Site Name" value={project.location} onChange={(v) => update("location", v)} />
+          <LocationFields value={project} onChange={onIdentityChange} />
+          {project.county && countyToSiteProfile[project.county] && project.siteProfile!==countyToSiteProfile[project.county] && <div className="field-group"><span className="field-label">Regional resource starting point</span><button type="button" className="btn btn-secondary" onClick={()=>applySite(countyToSiteProfile[project.county])}>Apply planning profile: {countyToSiteProfile[project.county]}</button><small>Uses regional planning assumptions; confirm site-specific solar resource before final design.</small></div>}
           <Field label="Monthly Bill Reference" type="number" value={project.monthlyBill} onChange={(v) => update("monthlyBill", Math.max(v, 0))} suffix="KES" />
           <Field label="Solar Coverage Target" type="number" value={project.solarCoverage} onChange={(v) => update("solarCoverage", clamp(v, 0, 1))} suffix="0-1" />
           <Field label="Peak Sun Hours" type="number" value={project.psh} onChange={(v) => update("psh", clamp(v, 3, 8))} suffix="hrs" help="Kenya validation band: 4.0–7.0." />
@@ -3878,7 +3902,7 @@ function BOQ({ project, sizing, accessoriesBoQ, borehole, setActive }) {
     return (
       <Card title="Dynamic Bill of Quantities" subtitle="Pricing is held until load and equipment checks are complete.">
         <WarningPanel tone="warning" title={sizing.quoteBlockedReason || LOAD_PENDING_LABEL}>
-          Resolve the stated issue in Load Assessment or Asset library before generating procurement values.
+          Resolve the stated issue in Load Assessment, Water heating or Asset library before generating procurement values.
         </WarningPanel>
       </Card>
     );
@@ -3946,6 +3970,8 @@ function BOQ({ project, sizing, accessoriesBoQ, borehole, setActive }) {
     const bq = buildBoreholeBoQ(project.borehole, borehole);
     bq.rows.forEach((r, i) => rows.push([`9.${i + 1}`, `Borehole: ${r.item}`, r.qty, r.unit, r.unitCost, r.total]));
   }
+  const waterHeatingLine = sizing.quote?.lines?.find(line => line.sku === "WATER-HEATING");
+  if (waterHeatingLine) rows.splice(rows.length - 2, 0, ["11.1", waterHeatingLine.description, 1, "package", waterHeatingLine.unit_price, waterHeatingLine.net_amount]);
 
   // Distribution capex for mini-grid is an add-on outside the generation system cost
   const boqGrandTotal = sizing.quote?.total_gross ?? sizing.totalCost;
@@ -4157,24 +4183,41 @@ function AccessoriesTab({ accessoriesBoQ, accessoryOverrides, setAccessoryOverri
   );
 }
 
-function CloudReviewWorkflow({ platform, organisationId, projectId, actorRole, onPrepareVersion, showToast }) {
-  const [submissions, setSubmissions] = useState([]);
+export function CloudReviewWorkflow({ platform, organisationId, projectId, actorRole, onPrepareVersion, showToast }) {
+  const support = repositorySupport(platform.reviews);
+  const scope = JSON.stringify([organisationId, projectId]);
+  const [reviewData, setReviewData] = useState({ scope: null, rows: [], loading: true, error: null });
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
-  const current = submissions[0] || null;
+  const loading = reviewData.scope !== scope || reviewData.loading;
+  const error = reviewData.scope === scope ? reviewData.error : null;
+  const current = !loading && !error && reviewData.scope === scope ? reviewData.rows[0] || null : null;
   const canReview = actorRole === "manager" || actorRole === "engineer";
   const refresh = async () => {
-    const rows = await platform.reviews.listSubmissions({ organisationId, projectId });
-    setSubmissions(rows || []);
+    if (!support.available) return;
+    setReviewData((currentData) => currentData.scope === scope ? { ...currentData, rows: [], loading: true, error: null } : currentData);
+    try {
+      const rows = await platform.reviews.listSubmissions({ organisationId, projectId });
+      if (!Array.isArray(rows)) throw new Error("The review response was incomplete.");
+      setReviewData((currentData) => currentData.scope === scope ? { scope, rows, loading: false, error: null } : currentData);
+    } catch (refreshError) {
+      setReviewData((currentData) => currentData.scope === scope ? { scope, rows: [], loading: false, error: refreshError } : currentData);
+    }
   };
   useEffect(() => {
     let active = true;
+    setReviewData({ scope, rows: [], loading: true, error: null });
+    if (!support.available) return () => { active = false; };
     platform.reviews.listSubmissions({ organisationId, projectId })
-      .then((rows) => { if (active) setSubmissions(rows || []); })
-      .catch((error) => { if (active) showToast(`Could not load review status: ${error?.message || "unknown error"}`, "error"); });
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error("The review response was incomplete.");
+        if (active) setReviewData({ scope, rows, loading: false, error: null });
+      })
+      .catch((loadError) => { if (active) setReviewData({ scope, rows: [], loading: false, error: loadError }); });
     return () => { active = false; };
-  }, [platform, organisationId, projectId]);
+  }, [platform, organisationId, projectId, support.available]);
   const prepare = async () => {
+    if (!support.available || loading || error) return;
     setBusy(true);
     try {
       const version = await onPrepareVersion("issued", "review_submission");
@@ -4194,7 +4237,7 @@ function CloudReviewWorkflow({ platform, organisationId, projectId, actorRole, o
     }
   };
   const transition = async (to) => {
-    if (!current) return;
+    if (!support.available || loading || error || !current) return;
     setBusy(true);
     try {
       await platform.reviews.transitionSubmission({
@@ -4214,8 +4257,8 @@ function CloudReviewWorkflow({ platform, organisationId, projectId, actorRole, o
     }
   };
   return (
-    <Card title="Controlled review" subtitle="Immutable version and server audit workflow.">
-      {!current ? (
+    <Card title="Controlled review" subtitle="Review status for this project.">
+      {!support.available ? <CloudWorkflowUnavailable message={support.message} /> : loading ? <p role="status">Loading review status…</p> : error ? <div role="alert"><p>Review status could not be loaded. No previous approval is shown.</p><button className="btn btn-secondary" onClick={refresh}>Refresh review status</button></div> : !current ? (
         <button className="btn btn-primary btn-full" disabled={busy} onClick={prepare}>Prepare issued review version</button>
       ) : (
         <>
@@ -4242,28 +4285,35 @@ function CloudReviewWorkflow({ platform, organisationId, projectId, actorRole, o
   );
 }
 
-function CloudVersionHistory({ platform, organisationId, projectId, showToast }) {
-  const [versions, setVersions] = useState([]);
-  const [loading, setLoading] = useState(true);
+export function CloudVersionHistory({ platform, organisationId, projectId, showToast }) {
+  const scope = JSON.stringify([organisationId, projectId]);
+  const [history, setHistory] = useState({ scope: null, rows: [], loading: true, error: null });
   const [reloadKey, setReloadKey] = useState(0);
+  const loading = history.scope !== scope || history.loading;
+  const error = history.scope === scope ? history.error : null;
+  const versions = history.scope === scope && !loading && !error ? history.rows : [];
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setHistory({ scope, rows: [], loading: true, error: null });
     platform.projects.listVersions({ organisationId, projectId })
-      .then((rows) => { if (active) setVersions(Array.isArray(rows) ? rows : []); })
-      .catch((error) => { if (active) showToast?.(`Could not load version history: ${error?.message || "unknown error"}`, "error"); })
-      .finally(() => { if (active) setLoading(false); });
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error("The version history response was incomplete.");
+        if (active) setHistory({ scope, rows, loading: false, error: null });
+      })
+      .catch((loadError) => { if (active) setHistory({ scope, rows: [], loading: false, error: loadError }); });
     return () => { active = false; };
   }, [platform, organisationId, projectId, reloadKey]);
   return (
-    <Card title="Proposal version history" subtitle="Immutable records of every proposal version — saved in Zoho and tamper-proof.">
+    <Card title="Proposal version history" subtitle="Recorded proposal versions. Engineering approval and server locking require separate verification.">
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.5rem" }}>
         <button className="btn btn-secondary" style={{ fontSize: "0.75rem", padding: "0.3rem 0.6rem" }} onClick={() => setReloadKey((k) => k + 1)}>↻ Refresh</button>
       </div>
       {loading ? (
         <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Loading version history…</div>
+      ) : error ? (
+        <div role="alert">Version history could not be loaded. This does not mean the project has no versions.</div>
       ) : versions.length === 0 ? (
-        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>No versions yet. Preparing a proposal records an immutable version here.</div>
+        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>No proposal versions recorded yet.</div>
       ) : (
         <div style={{ display: "grid", gap: "0.5rem" }}>
           {versions.map((v) => (
@@ -4275,7 +4325,7 @@ function CloudVersionHistory({ platform, organisationId, projectId, showToast })
                 </span>
                 {v.snapshotHash && <span style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{String(v.snapshotHash)}</span>}
               </div>
-              <StatusPill tone={v.lifecycle === "issued" ? "success" : "info"}>{v.immutable ? "🔒 locked" : String(v.lifecycle || "")}</StatusPill>
+              <StatusPill tone="info">{platform.mode === "catalyst" ? "Recorded version" : v.immutable ? "🔒 locked" : String(v.lifecycle || "")}</StatusPill>
             </div>
           ))}
         </div>
@@ -4396,7 +4446,9 @@ Subject to final site survey, equipment availability, and engineering approval.`
     if (loadQuoteBlocked) { showToast(proposalBlockedLabel, "error"); return; }
     try {
       const equipmentText = sizing.equipment?.enabled && !loadQuoteBlocked ? `\n\nDocumented equipment matching: ${sizing.equipment.status}\nPV: ${sizing.equipment.models.panel}\nInverter: ${sizing.equipment.models.inverter}\nBattery: ${sizing.batteryModules} x ${sizing.equipment.models.battery}\nPrice basis: ${sizing.equipment.commercialBasis === "SUPPLIER_QUOTE" ? `Supplier reference ${project.equipmentSelection.priceReference}` : "Planning estimate, not a supplier offer"}\nSource set: ${sizing.equipment.catalogueVersion}\n${sizing.equipment.scope}` : "";
-      await navigator.clipboard.writeText(proposalText + equipmentText);
+      const waterSection = waterHeatingReportSection(project.waterHeating, isEngineerView);
+      const waterText = waterSection ? `\n\nWater heating\n${waterSection.items.map(item => Array.isArray(item) ? `${item[0]}: ${item[1]}` : item).join("\n")}\n${waterSection.note || ""}` : "";
+      await navigator.clipboard.writeText(proposalText + equipmentText + waterText);
       showToast("Proposal copied to clipboard.");
     } catch {
       showToast("Failed to copy proposal text.", "error");
@@ -4428,7 +4480,7 @@ Subject to final site survey, equipment availability, and engineering approval.`
       try {
         if (cloudEnabled) await onPrepareVersion?.("prepared", mode);
         const report = buildReport(mode, {
-          project, sizing, readiness: projectReadiness, borehole,
+          project, sizing, loads: toLegacyLoads(loadItemsV2, project.loadAssessmentMode || "Residential"), readiness: projectReadiness, borehole,
           boreholeChecklist: project.borehole?.enabled && borehole ? summarizeBoreholeForTechnician(project.borehole, borehole) : null,
           evidence: project.evidence,
         });
@@ -4724,6 +4776,7 @@ Subject to final site survey, equipment availability, and engineering approval.`
             </div>
           </div>
 
+          <WaterHeatingSummary input={project.waterHeating} technical={viewMode === "engineer"} />
           {boreholeProp && (
             <div style={{ marginTop: "1rem", padding: "0.9rem 1.1rem", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "0.6rem" }}>
               <div style={{ fontWeight: 800, fontSize: "0.9rem", color: "#1e3a8a", marginBottom: "0.5rem" }}>💧 Solar Borehole & Water Pumping Solution</div>
@@ -5874,7 +5927,7 @@ function PilotOperationsPanel({ project, setProject, cloudEnabled }) {
   );
 }
 
-function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, actorRole, roofFaces = [], showToast }) {
+export function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, actorRole, roofFaces = [], showToast }) {
   const canHandleEvidence = ["manager", "engineer", "technician"].includes(actorRole);
   const canReviewEvidence = actorRole === "manager" || actorRole === "engineer";
   const [evidence, setEvidence] = useState([]);
@@ -5886,16 +5939,26 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
   const [uploadProgress, setUploadProgress] = useState(0);
   const [lastFailedFile, setLastFailedFile] = useState(null);
   const [thumbnailUrls, setThumbnailUrls] = useState({});
+  const [loadState, setLoadState] = useState({ phase: "loading", message: "" });
+  const retryTimer = useRef(null);
+  useEffect(() => () => { if (retryTimer.current) window.clearTimeout(retryTimer.current); }, []);
   const refresh = async () => {
-    const [nextEvidence, nextEvents] = await Promise.all([
-      canHandleEvidence ? platform.evidence.listEvidence({ organisationId, projectId }) : Promise.resolve([]),
-      platform.audit.listEvents({ organisationId, projectId }),
-    ]);
-    setEvidence(nextEvidence || []);
-    setEvents(nextEvents || []);
+    try {
+      const [nextEvidence, nextEvents] = await Promise.all([
+        canHandleEvidence ? platform.evidence.listEvidence({ organisationId, projectId }) : Promise.resolve([]),
+        platform.audit.listEvents({ organisationId, projectId }),
+      ]);
+      setEvidence(nextEvidence || []); setEvents(nextEvents || []);
+      setLoadState({ phase: "ready", message: "" });
+    } catch (error) {
+      setLoadState({ phase: "error", message: error?.message || "The project evidence could not be loaded." });
+      throw error;
+    }
   };
   useEffect(() => {
     let active = true;
+    setEvidence([]); setEvents([]); setThumbnailUrls({});
+    setLastFailedFile(null); setLoadState({ phase: "loading", message: "" });
     Promise.all([
       canHandleEvidence ? platform.evidence.listEvidence({ organisationId, projectId }) : Promise.resolve([]),
       platform.audit.listEvents({ organisationId, projectId }),
@@ -5903,15 +5966,21 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
       if (!active) return;
       setEvidence(nextEvidence || []);
       setEvents(nextEvents || []);
-    }).catch((error) => { if (active) showToast(`Could not load cloud evidence: ${error?.message || "unknown error"}`, "error"); });
+      setLoadState({ phase: "ready", message: "" });
+    }).catch((error) => { if (active) setLoadState({ phase: "error", message: error?.message || "The project evidence could not be loaded." }); });
     return () => { active = false; };
   }, [platform, organisationId, projectId, canHandleEvidence]);
   useEffect(() => {
     let active = true;
+    const createdUrls = [];
     const photos = evidence.filter((item) => item.serverReceivedAt && String(item.mimeType || "").startsWith("image/"));
     Promise.all(photos.map(async (item) => {
       try {
         const result = await platform.evidence.createDownloadUrl({ organisationId, evidenceId: item.id, expiresInSeconds: 300 });
+        if (result.signedUrl?.startsWith("blob:")) {
+          if (!active) { URL.revokeObjectURL(result.signedUrl); return [item.id, null]; }
+          createdUrls.push(result.signedUrl);
+        }
         return [item.id, result.signedUrl || null];
       } catch {
         return [item.id, null];
@@ -5919,7 +5988,7 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
     })).then((entries) => {
       if (active) setThumbnailUrls(Object.fromEntries(entries.filter(([, url]) => url)));
     });
-    return () => { active = false; };
+    return () => { active = false; createdUrls.forEach(url => URL.revokeObjectURL(url)); };
   }, [platform, organisationId, evidence]);
   const upload = async (file, attempt = 0) => {
     if (!file) return;
@@ -5967,11 +6036,11 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
         sizeBytes: file.size,
         requestId: crypto.randomUUID(),
       });
-      await refresh();
+      await refresh().catch(() => showToast("Photo saved. Refresh the evidence list when the connection is available.", "error"));
       setUploadProgress(100);
       setLastFailedFile(null);
       setCaption("");
-      showToast(platform.mode === "local_demo" ? "Photo metadata saved locally. No cloud upload occurred." : "Photo uploaded to private project storage.");
+      showToast(platform.mode === "local-demo" ? "Photo metadata saved locally. No cloud upload occurred." : "Photo uploaded to private project storage.");
     } catch (error) {
       setLastFailedFile({ file, attempt: attempt + 1 });
       showToast(`Evidence upload failed: ${error?.message || "unknown error"}`, "error");
@@ -5983,7 +6052,7 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
     if (!lastFailedFile) return;
     const delay = uploadRetryDelay(lastFailedFile.attempt);
     setBusy(true);
-    window.setTimeout(() => upload(lastFailedFile.file, lastFailedFile.attempt), delay);
+    retryTimer.current = window.setTimeout(() => upload(lastFailedFile.file, lastFailedFile.attempt), delay);
   };
   const review = async (item, status) => {
     setBusy(true);
@@ -6021,7 +6090,7 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
         requestId: crypto.randomUUID(),
       });
       await refresh();
-      showToast(platform.mode === "local_demo" ? "Local photo metadata deleted." : "Private photo deleted and audit event recorded.");
+      showToast(platform.mode === "local-demo" ? "Local photo metadata removed." : "Draft removed from the project. Its activity history is retained.");
     } catch (error) {
       showToast(`Evidence deletion failed: ${error?.message || "unknown error"}`, "error");
     } finally {
@@ -6031,7 +6100,9 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
   return (
     <div className="vf-page-enter" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       <PageHeader eyebrow="Trust foundation" title="Private evidence & audit ledger"
-        description={platform.mode === "local-demo" ? "Local photo metadata for workflow testing. No binary upload or cloud submission occurs." : "Tenant-scoped evidence metadata and append-only server events."} />
+        description={platform.mode === "local-demo" ? "Local photo metadata for workflow testing. No binary upload or cloud submission occurs." : "Private project files and recorded activity. Client reports are labelled separately from evidence operations."} />
+      {loadState.phase === "loading" && <div role="status">Loading project evidence and activity…</div>}
+      {loadState.phase === "error" && <div role="alert" className="carbon-info"><strong>Evidence could not be loaded.</strong><p>{loadState.message}</p><button className="btn btn-secondary" onClick={() => refresh().catch(() => {})}>Retry loading</button></div>}
       {canHandleEvidence && (
         <Card title="Project evidence" subtitle={platform.mode === "local-demo" ? "Metadata only in this browser; selected photo bytes are not stored." : "Private signed upload; no public evidence URLs."}>
           <div className="form-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginBottom: "0.75rem" }}>
@@ -6050,11 +6121,11 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
           </div>
           <label className="btn btn-primary" style={{ cursor: busy ? "wait" : "pointer", marginBottom: "0.75rem" }}>
             Upload photo
-            <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={(event) => { upload(event.target.files?.[0]); event.target.value = ""; }} />
+            <input type="file" disabled={busy || loadState.phase !== "ready"} accept={platform.mode === "catalyst" ? "image/jpeg,image/png" : "image/jpeg,image/png,image/webp"} style={{ display: "none" }} onChange={(event) => { upload(event.target.files?.[0]); event.target.value = ""; }} />
           </label>
           {busy && <div style={{ marginBottom: "0.75rem" }}><progress value={uploadProgress} max="100" style={{ width: "100%" }} /><div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{uploadProgress}%</div></div>}
           {lastFailedFile && !busy && <button className="btn btn-secondary" style={{ margin: "0 0 0.75rem 0.5rem" }} onClick={retryUpload}>Retry upload</button>}
-          {evidence.length === 0 ? <EmptyState title="No private photos" description="Upload a JPEG, PNG or WebP survey photo." /> : evidence.map((item) => (
+          {loadState.phase !== "ready" ? null : evidence.length === 0 ? <EmptyState title="No private photos" description={platform.mode === "catalyst" ? "Upload a JPEG or PNG survey photo." : "Upload a JPEG, PNG or WebP survey photo."} /> : evidence.map((item) => (
             <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", padding: "0.55rem 0", borderBottom: "1px solid var(--border-light)" }}>
               <div style={{ display: "flex", gap: "0.65rem", alignItems: "center", minWidth: 0 }}>
                 {thumbnailUrls[item.id] && <img src={thumbnailUrls[item.id]} alt="" style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 4, border: "1px solid var(--border-light)", flex: "0 0 auto" }} />}
@@ -6064,15 +6135,15 @@ function CloudEvidenceAuditWorkspace({ platform, organisationId, projectId, acto
                 {canReviewEvidence && item.reviewStatus === "submitted" && <button className="btn btn-secondary" disabled={busy} onClick={() => review(item, "verified")}>Verify</button>}
                 {canReviewEvidence && item.reviewStatus === "submitted" && <button className="btn btn-secondary" disabled={busy} onClick={() => review(item, "rejected")}>Reject</button>}
                 {item.serverReceivedAt && <button className="btn btn-secondary" onClick={() => download(item)}>Download</button>}
-                <button className="btn btn-secondary" disabled={busy} onClick={() => removeEvidence(item)}>Delete</button>
+                {(platform.mode !== "catalyst" || item.status === "DRAFT") && <button className="btn btn-secondary" disabled={busy} onClick={() => removeEvidence(item)}>Remove draft</button>}
               </div>
             </div>
           ))}
         </Card>
       )}
-      <Card title="Server audit events" subtitle="Append-only project ledger; ordinary roles cannot clear or edit it."
-        actions={<button className="btn btn-secondary" onClick={refresh}>Refresh</button>}>
-        {events.length === 0 ? <EmptyState title="No server events" description="Cloud saves, versions, evidence and reviews appear here." /> : events.map((event) => (
+      <Card title="Project activity" subtitle="Server-confirmed evidence actions and labelled client reports."
+        actions={<button className="btn btn-secondary" onClick={() => refresh().catch(() => {})}>Refresh</button>}>
+        {loadState.phase !== "ready" ? null : events.length === 0 ? <EmptyState title="No recorded activity" description="Confirmed evidence operations and client activity reports appear here." /> : events.map((event) => (
           <div key={event.id} style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", padding: "0.45rem 0", borderBottom: "1px solid var(--border-light)", fontSize: "0.8rem" }}>
             <span><strong>{event.action}</strong>{event.reason ? ` · ${event.reason}` : ""}</span>
             <span style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{formatAuditTime(event.occurred_at || event.created_at)}</span>
@@ -6547,9 +6618,9 @@ function SurveyInput({ label, value, onChange, type = "text", min, max, step, em
   return (
     <SurveyField label={label}>
       {type === "number" ? (
-        <SmartNumberField value={value} onChange={onChange} min={min} max={max} step={step} emptyValue={emptyValue} />
+        <SmartNumberField ariaLabel={label} value={value} onChange={onChange} min={min} max={max} step={step} emptyValue={emptyValue} />
       ) : (
-        <input type={type} className="field-input" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+        <input aria-label={label} type={type} className="field-input" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
       )}
     </SurveyField>
   );
@@ -6558,7 +6629,7 @@ function SurveyInput({ label, value, onChange, type = "text", min, max, step, em
 function SurveySelect({ label, value, onChange, options }) {
   return (
     <SurveyField label={label}>
-      <select className="select-input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={label} className="select-input" value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     </SurveyField>
@@ -6682,9 +6753,11 @@ function FieldDashboard({ survey, setActive }) {
   );
 }
 
-function NewProject({ survey, setSurvey, setActive }) {
-  const set = (k, v) => setSurvey((s) => ({ ...s, [k]: v }));
-  const counties = ["Nairobi","Kiambu","Machakos","Mombasa","Kwale","Kilifi","Kisumu","Uasin Gishu","Nakuru","Garissa","Turkana","Marsabit","Kajiado","Murang'a","Nyeri","Meru","Embu","Laikipia","Nyandarua"];
+function NewProject({ survey, setSurvey, setActive, onIdentityChange }) {
+  const set = (k, v) => {
+    const map={clientName:"client",phone:"contactPhone",email:"contactEmail",siteAddress:"location",county:"county",country:"country",area:"area",phoneCountryCode:"phoneCountryCode",siteType:"siteType"};
+    if(map[k])onIdentityChange({[map[k]]:v});else setSurvey((s) => ({ ...s, [k]: v }));
+  };
   const siteTypes = ["Residential","Commercial","Industrial","Farm / Agricultural","School","Hospital / Clinic"];
   const objectives = ["Bill reduction","Backup during blackouts","Full off-grid","Hybrid solar","Generator fuel reduction","EV charging readiness","Solar water pumping"];
 
@@ -6693,10 +6766,9 @@ function NewProject({ survey, setSurvey, setActive }) {
       <Card title="Client & site details" subtitle="These details will pre-fill the engineering project and proposal.">
         <div className="form-grid">
           <SurveyInput label="Client Name *" value={survey.clientName} onChange={(v) => set("clientName", v)} />
-          <SurveyInput label="Phone Number *" value={survey.phone} onChange={(v) => set("phone", v)} />
+          <PhoneField label="Phone number" value={survey.phone} callingCode={survey.phoneCountryCode} onChange={v=>set("phone",v)} onCodeChange={v=>set("phoneCountryCode",v)} required />
           <SurveyInput label="Email" type="email" value={survey.email} onChange={(v) => set("email", v)} />
-          <SurveyInput label="Site Address *" value={survey.siteAddress} onChange={(v) => set("siteAddress", v)} />
-          <SurveySelect label="County" value={survey.county} onChange={(v) => set("county", v)} options={counties} />
+          <LocationFields value={{location:survey.siteAddress,country:survey.country,county:survey.county,area:survey.area}} onChange={onIdentityChange} label="Site address" required />
           <SurveySelect label="Site Type *" value={survey.siteType} onChange={(v) => set("siteType", v)} options={siteTypes} />
           <SurveyInput label="Survey Date" type="date" value={survey.surveyDate} onChange={(v) => set("surveyDate", v)} />
           <SurveyInput label="Surveyor Name" value={survey.surveyor} onChange={(v) => set("surveyor", v)} />
@@ -7085,8 +7157,8 @@ function InfoRow({ label, value }) {
   );
 }
 
-function ElectricalAssessment({ survey, setSurvey, setActive }) {
-  const set = (k, v) => setSurvey((s) => ({ ...s, [k]: v }));
+function ElectricalAssessment({ survey, setSurvey, setActive, onIdentityChange }) {
+  const set = (k, v) => { if(k==="phaseType"||k==="monthlyBill")onIdentityChange({[k==="phaseType"?"phase":k]:v});else setSurvey((s) => ({ ...s, [k]: v })); };
   const dbConditions = ["Good", "Fair", "Needs upgrade"];
   const spareSpaceOpts = ["Yes — 2 spaces", "Yes — 1 space", "No — DB upgrade needed"];
   const wiringOpts = ["Good", "Needs partial rewire", "Needs full rewire"];
@@ -9794,14 +9866,14 @@ const WIZARD_STEPS = ["Client", "Site", "Objective", "Load source", "Create"];
 function OnboardingWizard({ siteProfileNames, onCreate, onCancel }) {
   const [step, setStep] = useState(0);
   const [a, setA] = useState({
-    client: "", contact: "", preparedBy: "Solarise Engineer",
-    location: "", siteProfile: "", siteType: "Residential", phase: "", monthlyBill: 0,
+    client: "", contact: "", contactPhone:"",contactEmail:"",phoneCountryCode:"+254",preparedBy: "Solarise Engineer",
+    location: "", country:"Kenya",county:"",area:"",siteProfile: "", siteType: "Residential", phase: "", monthlyBill: 0,
     objectiveKey: "", loadSourceKey: "",
   });
   const set = (k, v) => setA((prev) => ({ ...prev, [k]: v }));
 
   const canAdvance =
-    step === 0 ? !!a.client.trim() :
+    step === 0 ? !!a.client.trim() && normalizeContactPhone(a.contactPhone,a.phoneCountryCode).valid && (!a.contactEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.contactEmail)) :
     step === 1 ? !!a.location.trim() :
     step === 2 ? !!a.objectiveKey :
     step === 3 ? !!a.loadSourceKey : true;
@@ -9838,10 +9910,8 @@ function OnboardingWizard({ siteProfileNames, onCreate, onCancel }) {
               <span className="field-label">Client / company name *</span>
               <input className="field-input" autoFocus value={a.client} onChange={(e) => set("client", e.target.value)} placeholder="e.g. Acme Ltd or J. Mwangi" />
             </div>
-            <div className="field-group">
-              <span className="field-label">Contact (optional)</span>
-              <input className="field-input" value={a.contact} onChange={(e) => set("contact", e.target.value)} placeholder="Phone or email" />
-            </div>
+            <PhoneField label="Phone number (optional)" value={a.contactPhone} callingCode={a.phoneCountryCode} onChange={v=>set("contactPhone",v)} onCodeChange={v=>set("phoneCountryCode",v)} />
+            <label className="field-group"><span className="field-label">Contact email (optional)</span><input className="field-input" type="email" value={a.contactEmail} onChange={e=>set("contactEmail",e.target.value)} /></label>
             <div className="field-group">
               <span className="field-label">Prepared by</span>
               <input className="field-input" value={a.preparedBy} onChange={(e) => set("preparedBy", e.target.value)} />
@@ -9851,10 +9921,7 @@ function OnboardingWizard({ siteProfileNames, onCreate, onCancel }) {
 
         {step === 1 && (
           <FormGrid min={220}>
-            <div className="field-group">
-              <span className="field-label">Location *</span>
-              <input className="field-input" autoFocus value={a.location} onChange={(e) => set("location", e.target.value)} placeholder="e.g. Westlands, Nairobi" />
-            </div>
+            <LocationFields value={a} onChange={patch=>setA(previous=>({...previous,...patch}))} label="Location" required />
             <div className="field-group">
               <span className="field-label">Kenya site profile</span>
               <select className="field-input" value={a.siteProfile} onChange={(e) => set("siteProfile", e.target.value)}>
@@ -9950,7 +10017,7 @@ function OnboardingWizard({ siteProfileNames, onCreate, onCancel }) {
           )}
           {!canAdvance && step < 4 && (
             <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
-              {step === 0 ? "Enter a client name to continue." : step === 1 ? "Enter a location to continue." : "Choose an option to continue."}
+              {step === 0 ? "Enter a client name and check any phone number or email entered." : step === 1 ? "Enter a location to continue." : "Choose an option to continue."}
             </span>
           )}
         </ActionBar>
@@ -10759,28 +10826,19 @@ export default function SolariseProSizingApp() {
     });
   }, [project, derivedLoads, hasActiveProject]);
 
-  // Sync survey fields → project state so useSizing always reflects field data
+  // One canonical copy of shared client/site fields. Survey edits use the same
+  // explicit handler as Project Setup, so later survey edits cannot restore old data.
+  useEffect(() => {
+    const patch=projectIdentityToSurvey(project);
+    setSurvey(previous=>Object.entries(patch).every(([key,value])=>previous[key]===value)?previous:{...previous,...patch});
+  }, [project.client,project.location,project.country,project.county,project.area,project.contactPhone,project.contactEmail,project.phoneCountryCode,project.phase,project.monthlyBill,project.siteType]);
+
+  // Shading observations remain survey-owned. County metadata does not select
+  // weather, PSH or temperature inputs; those require an explicit profile choice.
   React.useEffect(() => {
     perf.current.surveySync += 1;
     setProject((p) => {
       const mapped = { ...p };
-      if (survey.clientName) mapped.client = survey.clientName;
-      if (survey.siteAddress) mapped.location = survey.siteAddress;
-      if (survey.monthlyBill) mapped.monthlyBill = survey.monthlyBill;
-      if (survey.siteType) mapped.siteType = survey.siteType;
-      if (survey.phaseType) mapped.phase = survey.phaseType;
-      // Map county to site profile
-      if (survey.county && countyToSiteProfile[survey.county]) {
-        const sp = siteProfiles[countyToSiteProfile[survey.county]];
-        if (sp) {
-          mapped.siteProfile = countyToSiteProfile[survey.county];
-          mapped.psh = sp.psh;
-          mapped.cellTemp = sp.cellTemp;
-          mapped.soilingLoss = sp.soilingLoss;
-          mapped.minTemp = sp.minTemp;
-          mapped.altitude = sp.altitude;
-        }
-      }
       // Estimate shading loss from survey shading sources
       const activeShadingOpts = survey.shadingSources.filter((s) => s !== "None");
       if (activeShadingOpts.length > 0) {
@@ -10800,7 +10858,7 @@ export default function SolariseProSizingApp() {
         && mapped.altitude === p.altitude && mapped.shadingLoss === p.shadingLoss;
       return same ? p : mapped;
     });
-  }, [survey.clientName, survey.siteAddress, survey.monthlyBill, survey.siteType, survey.phaseType, survey.county, survey.shadingSources]);
+  }, [survey.shadingSources]);
 
   // v11.4 — strictly whitelisted summary sent to the AI assistant (see
   // utils/assistantContext.js). Never includes saved projects or feedback.
@@ -10837,8 +10895,16 @@ export default function SolariseProSizingApp() {
     [cloudEnabled, safeMode, savedProjects]
   );
 
+  const updateSharedProject = useCallback(patch => {
+    const safe=Object.fromEntries(SHARED_PROJECT_FIELDS.filter(key=>Object.hasOwn(patch,key)).map(key=>[key,patch[key]]));
+    setProject(previous=>Object.entries(safe).every(([key,value])=>previous[key]===value)?previous:{...previous,...safe});
+    const surveyPatch=projectIdentityToSurvey(safe);
+    setSurvey(previous=>Object.entries(surveyPatch).every(([key,value])=>previous[key]===value)?previous:{...previous,...surveyPatch});
+  }, [setProject]);
+
   const activateProject = (nextProject, nextLoads, nextSurvey, nextTab, record) => {
-    setProject(nextProject);
+    const identity=resolveSavedIdentity({...nextProject,contactPhone:nextProject.contactPhone||nextSurvey?.phone||"",contactEmail:nextProject.contactEmail||nextSurvey?.email||""},nextSurvey||{});
+    setProject({...nextProject,...identity});
     setLoadAssessmentMode(normalizeLoadAssessmentMode(
       nextProject?.loadAssessmentMode || inferLoadAssessmentMode(nextSurvey?.siteType || nextProject?.siteType, nextProject?.objectiveKey)
     ));
@@ -10848,7 +10914,13 @@ export default function SolariseProSizingApp() {
       setDraftLoadItemsV2(v2);
       setHasUnappliedLoadChanges(false);
     }
-    if (nextSurvey) setSurvey((s) => ({ ...s, ...nextSurvey }));
+    setSurvey(normalizeSurvey({...nextSurvey,...projectIdentityToSurvey(identity)}));
+    setSimulation(normalizeSimulation({}));
+    setAccessoriesAssumptions(normalizeAccessoriesAssumptions());
+    setAccessoryOverrides(normalizeAccessoryOverrides());
+    setAccessoriesCatalogue(DEFAULT_CATALOGUE);
+    setProjectRef(generateProjectRef());
+    setCopilotHistory([]);setCopilotLastReview(null);
     setHasActiveProject(true);
     setStartupView("welcome");
     setActive(nextTab || "dashboard");
@@ -10858,6 +10930,9 @@ export default function SolariseProSizingApp() {
 
   const handleCreateFromWizard = (answers) => {
     const { project: built, nextTab } = buildProjectFromOnboarding(defaultProject, answers);
+    // An explicitly selected planning profile must agree with its displayed name.
+    const resource = siteProfiles[built.siteProfile];
+    if (resource) Object.assign(built, { psh:resource.psh,cellTemp:resource.cellTemp,soilingLoss:resource.soilingLoss,minTemp:resource.minTemp,altitude:resource.altitude });
     // A "KPLC bill estimate" load source seeds a clearly-badged estimated load
     // profile from the monthly bill, so the dashboard is not stranded on
     // "Pending load inventory". The user replaces these with itemised appliances
@@ -10870,6 +10945,7 @@ export default function SolariseProSizingApp() {
     activateProject(built, createBlankLoads(), {
       clientName: built.client,
       siteAddress: built.location,
+      phone:built.contactPhone,email:built.contactEmail,phoneCountryCode:built.phoneCountryCode,country:built.country,county:built.county,area:built.area,
       siteType: built.siteType || "Residential",
       monthlyBill: built.monthlyBill,
       phaseType: built.phase,
@@ -11175,6 +11251,8 @@ export default function SolariseProSizingApp() {
           {!hasActiveProject && startupView === "welcome" && (
             <StartScreen
               cloudEnabled={cloudEnabled}
+              workspaceRole={cloudEnabled ? actorRole : "engineer"}
+              sharingSupport={getProjectSharingSupport(platform.projects)}
               pausedProject={hasPausedWorkspace ? project : null}
               onResumeCurrent={() => setHasActiveProject(true)}
               savedCount={savedProjects.length}
@@ -11210,17 +11288,17 @@ export default function SolariseProSizingApp() {
           {active === "field-dashboard" && (viewMode === "client"
             ? <ClientDashboard project={project} sizing={sizing} setActive={setActive} advisory={advisory} simulation={simulation} />
             : <ReadinessDashboard project={project} sizing={sizing} readiness={projectReadiness} viewMode={viewMode} navigateToTab={navigateToTab} onOpenActionCenter={() => setActionCenterOpen(true)} highlightId={highlightId} />)}
-          {active === "new-project"    && <NewProject survey={survey} setSurvey={setSurvey} setActive={setActive} />}
+          {active === "new-project"    && <NewProject survey={survey} setSurvey={setSurvey} setActive={setActive} onIdentityChange={updateSharedProject} />}
           {active === "site-survey"    && <SiteSurvey survey={survey} setSurvey={setSurvey} setActive={setActive} />}
           {active === "roof-shading"   && <RoofShading survey={survey} setSurvey={setSurvey} setActive={setActive} />}
-          {active === "electrical"     && <ElectricalAssessment survey={survey} setSurvey={setSurvey} setActive={setActive} />}
+          {active === "electrical"     && <ElectricalAssessment survey={survey} setSurvey={setSurvey} setActive={setActive} onIdentityChange={updateSharedProject} />}
           {active === "site-photos"    && <SitePhotos survey={survey} setSurvey={setSurvey} projectRef={project.projectRef} cloudEnabled={cloudEnabled} platform={platform} organisationId={activeMembership?.organisationId} projectId={cloudProjectRecord?.id} onOpenEvidence={() => setActive("evidence")} />}
           {active === "safety-risks"   && <SafetyRisks survey={survey} setSurvey={setSurvey} />}
           {/* Engineering tabs */}
           {active === "dashboard"  && (viewMode === "client"
             ? <ClientDashboard project={project} sizing={sizing} setActive={setActive} advisory={advisory} simulation={simulation} />
             : <Dashboard project={project} sizing={sizing} setActive={setActive} readiness={readiness} advisory={advisory} governance={governance} panelLayout={panelLayout} roofWarnings={roofWarnings} simWarnings={simWarnings} hasUnappliedLoadChanges={hasUnappliedLoadChanges} />)}
-          {active === "project"    && <ProjectInputs project={project} setProject={setProject} setActive={setActive} />}
+          {active === "project"    && <ProjectInputs project={project} setProject={setProject} setActive={setActive} onIdentityChange={updateSharedProject} />}
           {active === "loads"      && <LoadAssessment
             project={project}
             loadAssessmentMode={loadAssessmentMode}
@@ -11254,6 +11332,13 @@ export default function SolariseProSizingApp() {
             showToast={showToast}
             setActive={setActive}
           />}
+          {active === "energy-flow" && <EnergyFlowDesigner key={cloudProjectRecord?.id || `${project.client}|${project.location}`} project={project} sizing={sizing}
+            batteryHardware={batteryHardware} panelLayout={panelLayout} loads={loadItemsV2} draftLoads={draftLoadItemsV2}
+            hasUnappliedLoadChanges={hasUnappliedLoadChanges} onNavigate={setActive}
+            onPrepareLoads={next => { setDraftLoadItemsV2(next); setHasUnappliedLoadChanges(true); }} />}
+          {active === "installation-design" && <InstallationDesigner project={project} sizing={sizing} stringPlan={liveStringPlan}
+            roofGeometry={roofGeometry} panelLayout={panelLayout} simulation={simulation} accessoriesBoQ={accessoriesBoQ}
+            hasUnappliedLoadChanges={hasUnappliedLoadChanges} onNavigate={setActive} />}
           {active === "generation" && <Generation project={project} setProject={setProject} sizing={sizing} />}
           {active === "battery"    && <Battery project={project} setProject={setProject} sizing={sizing} batteryHardware={batteryHardware} night={projectReadiness.night} highlightId={highlightId} />}
           {active === "inverter"   && <Inverter project={project} setProject={setProject} sizing={sizing} highlightId={highlightId} navigateToTab={navigateToTab} />}
@@ -11285,14 +11370,17 @@ export default function SolariseProSizingApp() {
             onLocalProjectQuarantined={() => setLocalProjectRecovery(getLocalProjectRecovery())}
             onProjectActivated={(record) => { setHasActiveProject(true); if (cloudEnabled) setCloudProjectRecord(record); else if (record?.id) rememberLastActiveProject(record.id, record.name); }} />}
           {active === "borehole"   && <SolarBorehole project={project} setProject={setProject} borehole={boreholeResult} navigateToTab={navigateToTab} showToast={showToast} />}
+          {active === "water-heating" && <WaterHeatingPlanner key={cloudProjectRecord?.id || project.projectRef?.reference || "local-water-heating"} project={project}
+            onChange={waterHeating => setProject(p => ({ ...p, waterHeating }))} draftLoads={draftLoadItemsV2} committedLoads={loadItemsV2}
+            onPrepareLoads={rows => { setDraftLoadItemsV2(rows); setHasUnappliedLoadChanges(true); }} onNavigate={navigateToTab} />}
           {active === "compliance" && <ComplianceWorkspace project={project} setProject={setProject} />}
           {active === "evidence"   && <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
             {cloudEnabled
               ? cloudProjectRecord?.id
-                ? <CloudEvidenceAuditWorkspace platform={platform} organisationId={activeMembership.organisationId} projectId={cloudProjectRecord.id} actorRole={actorRole} roofFaces={activeFaces} showToast={showToast} />
+                ? <CloudEvidenceAuditWorkspace key={`${activeMembership.organisationId}:${session?.user?.id || "account"}:${cloudProjectRecord.id}`} platform={platform} organisationId={activeMembership.organisationId} projectId={cloudProjectRecord.id} actorRole={actorRole} roofFaces={activeFaces} showToast={showToast} />
                 : <WarningPanel tone="warning" title="Save project before adding cloud evidence">Create the tenant-owned cloud project from Save / Load first.</WarningPanel>
               : <>
-                  <CloudEvidenceAuditWorkspace platform={platform} organisationId={activeMembership?.organisationId} projectId={String(projectRef)} actorRole={actorRole} roofFaces={activeFaces} showToast={showToast} />
+                  <CloudEvidenceAuditWorkspace key={`local:${projectRef}`} platform={platform} organisationId={activeMembership?.organisationId} projectId={String(projectRef)} actorRole={actorRole} roofFaces={activeFaces} showToast={showToast} />
                   <EvidenceWorkspace project={project} setProject={setProject} showToast={showToast} />
                 </>}
             <PilotOperationsPanel project={project} setProject={setProject} cloudEnabled={cloudEnabled} />

@@ -5,6 +5,7 @@ import { batteryChemistries } from "./batteryChemistry.js";
 import { normalizeEquipmentSelection, resolveEquipmentProject, equipmentPanelCount, equipmentBatteryCount, gateEquipmentSizing } from "./equipmentMatching.js";
 import { EQUIPMENT_CATALOGUE_VERSION } from "./equipmentCatalogue.js";
 import { normalizeTariffState, evaluateProjectTariff, gateTariffSizing } from "./electricityTariff.js";
+import { normalizeWaterHeating, gateWaterHeatingSizing, WATER_HEATING_VERSION } from "./waterHeating.js";
 
 export const DESIGN_CALCULATION_VERSION = "11.8.3";
 export const DEFAULT_INVERTER_STEPS_KW = [1, 2, 3, 3.6, 5, 6, 8, 10, 12, 15, 20, 30, 50, 100];
@@ -147,6 +148,7 @@ export function buildDesignInputs(input = {}) {
       electricityTariff: normalizeTariffState(project.electricityTariff).enabled ? normalizeTariffState(project.electricityTariff).applied : null,
     },
     specialistInputs: {
+      ...(project.waterHeating?.enabled ? { waterHeating: { ...normalizeWaterHeating(project.waterHeating), calculationVersion: WATER_HEATING_VERSION } } : {}),
       evChargerType: project.evChargerType,
       evChargersTotal: project.evChargersTotal,
       evDailyChargingHours: project.evDailyChargingHours,
@@ -270,13 +272,13 @@ export function computeOptionSizing(project = {}, loads = [], config = {}) {
   const gensetSavings = project.systemType === "Genset hybrid" ? finite(project.gensetFuelLPerHour) * finite(project.gensetFuelCostKes) * finite(project.gensetRunHoursPerDay) * displacement * 365 + finite(project.gensetMaintenanceCostYr) * displacement * 0.5 : 0;
   const miniGridRevenue = (finite(project.mgHouseholds) * finite(project.mgHouseholdLoadKwh) * finite(project.mgResidentialTariff) + finite(project.mgCommercialCustomers) * finite(project.mgCommercialLoadKwh) * finite(project.mgCommercialTariff) + finite(project.mgAnchorLoad) * clamp(project.mgAnchorHours ?? 12, 0, 24) * finite(project.mgAnchorTariff)) * 365;
   const annualNet = isEV ? dailyKwh * 365 * (finite(project.evTariffKes) - finite(project.gridTariff)) - annualOM : isMG ? miniGridRevenue - subscribers * finite(project.mgOpexPerSubscriberYr) - annualOM : annualSavings + gensetSavings - annualOM;
-  return gateTariffSizing(gateEquipmentSizing(project, {
+  return gateWaterHeatingSizing(project, gateTariffSizing(gateEquipmentSizing(project, {
     pr, panels, actualKwp, battKwh, battModules, invKw, totalCost, annualSavings, annualNet,
     payback: annualNet > 0 ? investmentCost / annualNet : Infinity, autonomyH, dailyKwh, investmentCost,
     requiredKwp, backupEnergyNeed: backupNeed, evBatteryBufferKwh: evBufferKwh, peakKw: inverterSizing.peakKw, loadBasedInvKw: inverterSizing.loadBasedInvKw,
     loadInventoryPending: false, loadInventoryInvalid: false, loadInventoryBlocked: false,
     quoteReady: inverterSizing.loadSupported && !inverterSizing.catalogueExceeded, quoteBlockedReason: !inverterSizing.loadSupported || inverterSizing.catalogueExceeded ? "Inverter engineering review required" : null, warnings: !inverterSizing.loadSupported || inverterSizing.catalogueExceeded ? ["Selected inverter exceeds supported sizing limits."] : [],
-  }), tariffModel);
+  }), tariffModel), loads);
 }
 
 export function deriveSystemOptions(input = {}) {

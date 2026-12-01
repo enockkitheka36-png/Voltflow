@@ -11,10 +11,13 @@
  * Pure functions — no React, no DOM. Unit-testable.
  */
 
+import {normalizeContactPhone} from "./contactLocation.js";
+
 /** Fields that identify a specific client/site. Blank on a fresh start. */
 export const BLANK_PROJECT_IDENTITY = {
   client: "",
   location: "",
+  country: "Kenya", county: "", area: "", contactPhone: "", contactEmail: "", phoneCountryCode: "+254", clientContact: "",
   systemType: "",
   phase: "",
   siteProfile: "",
@@ -22,7 +25,7 @@ export const BLANK_PROJECT_IDENTITY = {
 };
 
 /** Fields the onboarding wizard collects. */
-export const ONBOARDING_FIELDS = ["client", "location", "siteProfile", "phase", "monthlyBill", "systemType", "preparedBy", "siteType", "objectiveKey", "loadSourceKey"];
+export const ONBOARDING_FIELDS = ["client", "location", "country", "county", "area", "contactPhone", "contactEmail", "phoneCountryCode", "siteProfile", "phase", "monthlyBill", "systemType", "preparedBy", "siteType", "objectiveKey", "loadSourceKey"];
 
 /**
  * createBlankProject(engineeringDefaults, overrides)
@@ -110,6 +113,9 @@ export function buildProjectFromOnboarding(engineeringDefaults = {}, answers = {
   const project = createBlankProject(engineeringDefaults, {
     client: String(answers.client || "").trim(),
     location: String(answers.location || "").trim(),
+    country: String(answers.country || "Kenya").trim(), county: String(answers.county || "").trim(), area: String(answers.area || "").trim(),
+    contactPhone: normalizeContactPhone(answers.contactPhone || "",answers.phoneCountryCode).value,
+    contactEmail: String(answers.contactEmail || "").trim(), phoneCountryCode: answers.phoneCountryCode || "+254",
     preparedBy: String(answers.preparedBy || "").trim() || "Solarise Engineer",
     siteProfile: answers.siteProfile || "",
     phase: answers.phase || "",

@@ -35,7 +35,15 @@ console.log("\nVoltflow 11.8 - Release Gate Regression\n");
 await test("1. Security-patched direct dependency floors are locked", () => {
   assert.equal(packageJson.dependencies.jspdf, "^4.2.1");
   assert.match(packageJson.dependencies.xlsx, /xlsx-0\.20\.3\.tgz$/);
-  assert.equal(packageJson.devDependencies.vite, "^8.2.1");
+  assert.equal(packageJson.devDependencies.vite, "~8.2.4");
+  assert.equal(packageJson.overrides.dompurify, "^3.4.17");
+  assert.equal(packageJson.overrides["source-map-js"], "^1.2.2");
+  const installed = JSON.parse(packageLock).packages;
+  for (const [name, minimum] of [["vite", [8, 2, 4]], ["dompurify", [3, 4, 17]], ["source-map-js", [1, 2, 2]]]) {
+    const actual = installed[`node_modules/${name}`].version.split(".").map(Number);
+    const difference = actual.map((value, index) => value - minimum[index]).find((value) => value !== 0) || 0;
+    assert.ok(actual.every(Number.isInteger) && difference >= 0, `${name} must meet its patched minimum`);
+  }
   assert.equal(packageJson.devDependencies["@vitejs/plugin-react"], "^6.0.5");
   assert.match(packageLock, /jspdf-4\.2\.1\.tgz/);
   assert.match(packageLock, /xlsx-0\.20\.3\.tgz/);

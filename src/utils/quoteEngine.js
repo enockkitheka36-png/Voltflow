@@ -1,4 +1,5 @@
 import { getDocumentedAsset } from "./equipmentCatalogue.js";
+import { waterHeatingQuote } from "./waterHeating.js";
 
 export const DEFAULT_TAX_POLICY = Object.freeze({
   version: "KE-2026-01",
@@ -110,5 +111,7 @@ export function projectQuoteLines(project = {}, sizing = {}) {
     { sku: "PROJECT-OVERHEAD", description: "Project overhead", category: "OTHER", qty: 1, unit_price: otherEpc, discount_pct: 0, tax_code: standard },
   ];
   if (Number(sizing.specialistCapex) > 0) lines.push({ sku: "SPECIALIST", description: "Specialist system equipment", category: "EQUIPMENT", qty: 1, unit_price: Number(sizing.specialistCapex), discount_pct: 0, tax_code: standard });
+  const waterPackage = waterHeatingQuote(project.waterHeating);
+  if (waterPackage.line && (project.quoteCurrency || "KES") === "KES") lines.push(waterPackage.line);
   return lines;
 }
