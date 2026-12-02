@@ -28,7 +28,7 @@ const section = {
 };
 
 function SignInPanel() {
-  const { signIn, loading, error } = useVoltflowPlatform();
+  const { signIn, loading, error, mode } = useVoltflowPlatform();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -44,6 +44,36 @@ function SignInPanel() {
       setOtpSent(!!result?.otpSent);
     } catch { /* surfaced by provider */ }
   };
+
+  // On Catalyst, authentication is handled entirely by Zoho's hosted sign-in
+  // page — signIn() ignores any email/password and simply redirects there. Email
+  // and password inputs here would do nothing, so we show a single clear button
+  // that takes the user to the real Zoho sign-in instead of dead form fields.
+  if (mode === "catalyst") {
+    const continueToSignIn = async () => {
+      try { await signIn(); } catch { /* surfaced by provider */ }
+    };
+    return (
+      <main style={{ ...page, display: "grid", placeItems: "center", padding: "1rem" }}>
+        <div style={{ ...section, width: "min(420px, 100%)", textAlign: "center" }}>
+          <BrandLogo style={{ height: "44px", marginBottom: "1rem" }} />
+          <h1 style={{ fontSize: "1.35rem", margin: "0 0 0.3rem" }}>Sign in to Voltflow</h1>
+          <p style={{ margin: "0 0 1.25rem", color: "#526079", fontSize: "0.88rem" }}>
+            Use your organisation account. You&rsquo;ll be taken to the secure Zoho sign-in page.
+          </p>
+          {error && <div role="alert" style={{ color: "#9f1239", background: "#fff1f2", padding: "0.65rem", borderRadius: "5px", marginBottom: "0.9rem", fontSize: "0.82rem" }}>{error.message}</div>}
+          <button disabled={loading} type="button" onClick={continueToSignIn}
+            style={{ width: "100%", minHeight: "46px", border: 0, borderRadius: "5px", background: "#1d4ed8", color: "#fff", padding: "0 1rem", fontWeight: 700, fontSize: "0.95rem", cursor: loading ? "wait" : "pointer" }}>
+            {loading ? "Opening sign-in…" : "Continue to sign in"}
+          </button>
+          <p style={{ margin: "1.1rem 0 0", color: "#8a97ab", fontSize: "0.74rem" }}>
+            Access is by invitation. Contact your Voltflow administrator if you need an account.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main style={{ ...page, display: "grid", placeItems: "center", padding: "1rem" }}>
       <form onSubmit={submit} style={{ ...section, width: "min(420px, 100%)" }}>
