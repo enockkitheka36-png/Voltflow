@@ -14,6 +14,11 @@ import { buildProjectReadiness } from "../src/utils/readinessEngine.js";
 const asOf = new Date();
 const today = tariffToday(asOf);
 const month = today.slice(0, 7);
+// A date at least 3 whole months after the fixture's billing month, so the
+// applied snapshot is unambiguously outside the "current or previous two
+// months" window. Derived from the fixture month (not hard-coded) so the test
+// does not rot as the real calendar advances.
+const staleAsOf = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth() + 3, 1)).toISOString().slice(0, 10);
 const draft = {
   ...createTariffDraft(), billingMonth: month, validFromMonth: month, validThroughMonth: month,
   category: "Small commercial", consumptionKwh: 100, actualBillKes: 1850,
@@ -87,7 +92,7 @@ await check("Invalid applied models hold savings and quotation instead of silent
     const result = evaluate(patch); assert.equal(result.ready, false); assert.equal(result.annualSavings, 0);
     assert.equal(gateTariffSizing({ quoteReady: true }, result).quoteReady, false);
   }
-  assert.equal(evaluate({}, { asOf: "2027-02-01" }).ready, false);
+  assert.equal(evaluate({}, { asOf: staleAsOf }).ready, false);
   assert.equal(evaluate({}, { annualEnergy: NaN }).ready, false);
   assert.equal(evaluate({ electricityTariff: null }).enabled, false);
   assert.equal(normalizeTariffState(null).enabled, false);
