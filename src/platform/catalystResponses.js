@@ -61,12 +61,14 @@ function identityId(value) {
 }
 
 // The deployment's Catalyst org. Catalyst's isUserAuthenticated() returns the
-// project UserDetails (user_id, zuid, status, role_details, email) but does NOT
-// include an org_id — that is a project/console concept, not part of the user
-// session. Requiring org_id here rejected every genuinely signed-in user and
-// bounced them straight back to the sign-in screen (an infinite login loop), so
-// org_id is derived with a fallback to this deployment's org. The real identity
-// fields the response does carry (user_id, zuid, status) are still enforced.
+// signed-in user's details (user_id, zuid, is_confirmed, role_details, email_id)
+// but does NOT include an org_id OR a `status` field — those appear only in the
+// project-users admin listing, not in the user session. Requiring either one
+// rejected every genuinely signed-in user and bounced them straight back to the
+// sign-in screen (an infinite login loop). org_id is derived with a fallback to
+// this deployment's org; see catalystIdentity for how status/confirmation are
+// handled. The identity fields the response does carry (user_id, zuid) are
+// enforced.
 const DEFAULT_ORG_ID = "941921258";
 
 export function catalystIdentity(response) {
@@ -74,7 +76,15 @@ export function catalystIdentity(response) {
   const user = response.content || response;
   const userId = identityId(user.user_id || user.userId);
   const zuid = identityId(user.zuid);
-  if (!userId || !zuid || user.status !== "ACTIVE") {
+  // isUserAuthenticated() carries no `status` field (only the admin user listing
+  // does), and carries is_confirmed instead. Treat a resolved identity
+  // (user_id + zuid) as authenticated; reject an explicitly unconfirmed user; and
+  // reject an explicit non-ACTIVE status ONLY when one is present (admin-listing
+  // shape), tolerating its absence (the real session shape). Requiring
+  // status === "ACTIVE" here caused the sign-in loop for real users.
+  const unconfirmed = user.is_confirmed === false;
+  const inactiveStatus = user.status != null && user.status !== "ACTIVE";
+  if (!userId || !zuid || unconfirmed || inactiveStatus) {
     throw new PlatformError(PLATFORM_ERROR_CODES.UNAUTHENTICATED, "Your Catalyst session could not be confirmed. Sign in again.");
   }
   const orgId = identityId(user.org_id || user.orgId || user.zgid) || DEFAULT_ORG_ID;

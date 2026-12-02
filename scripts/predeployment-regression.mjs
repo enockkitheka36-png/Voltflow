@@ -76,19 +76,29 @@ try {
       assert.equal(catalystIdentity({ ...identity, role_details: { role_name: roleName } }).role, null);
     }
   });
-  await check("Missing, inactive, denied and unsafe-number identities are rejected", () => {
-    for (const patch of [{ user_id: null }, { zuid: null }, { status: "INACTIVE" }, { status: undefined }, { user_id: Number.MAX_SAFE_INTEGER + 1 }]) {
+  await check("Missing, unconfirmed, inactive, denied and unsafe-number identities are rejected", () => {
+    // An explicit non-ACTIVE status (admin-listing shape) and an explicitly unconfirmed
+    // user are still rejected; a MISSING status is NOT a rejection (see real-shape test).
+    for (const patch of [{ user_id: null }, { zuid: null }, { status: "INACTIVE" }, { is_confirmed: false }, { user_id: Number.MAX_SAFE_INTEGER + 1 }]) {
       assert.throws(() => catalystIdentity({ content: { ...identity, ...patch } }), denied("UNAUTHENTICATED"));
     }
     assert.throws(() => catalystIdentity({ status: 403, content: identity }), denied("FORBIDDEN"));
     assert.throws(() => catalystIdentity(null), denied("UNAUTHENTICATED"));
   });
-  await check("A Catalyst session without an org_id still resolves (org_id is not part of isUserAuthenticated)", () => {
-    // Catalyst's isUserAuthenticated() does not return org_id; requiring it looped real users at sign-in.
-    const noOrg = { user_id: "10001", zuid: "30001", status: "ACTIVE", role_details: { role_name: "App User" } };
-    assert.equal(catalystIdentity({ content: noOrg }).userId, "10001");
-    assert.equal(catalystIdentity({ content: noOrg }).orgId, "941921258");
-    assert.equal(catalystIdentity({ content: { ...noOrg, org_id: "unknown" } }).orgId, "941921258");
+  await check("The real isUserAuthenticated() shape (no status, is_confirmed:true, no org_id) resolves", () => {
+    // Catalyst's isUserAuthenticated() returns user_id/zuid/is_confirmed/role_details/email_id
+    // but NOT `status` and NOT `org_id`. Requiring either looped real signed-in users. This is
+    // the exact shape captured live from the deployed app on 2026-12-02.
+    const real = { user_id: "131106000000020002", zuid: "10135388471", is_confirmed: true, role_details: { role_name: "App Administrator" }, email_id: "user@example.com" };
+    const parsed = catalystIdentity({ status: 200, content: real });
+    assert.equal(parsed.userId, "131106000000020002");
+    assert.equal(parsed.zuid, "10135388471");
+    assert.equal(parsed.orgId, "941921258");
+    assert.equal(parsed.role, "manager");
+    // org_id defaults even if an unparseable value is present.
+    assert.equal(catalystIdentity({ content: { ...real, org_id: "unknown" } }).orgId, "941921258");
+    // An explicit non-ACTIVE status is still rejected when present.
+    assert.throws(() => catalystIdentity({ content: { ...real, status: "INACTIVE" } }), denied("UNAUTHENTICATED"));
   });
   await check("Account changes and role revocation are re-read rather than served from an identity cache", async () => {
     const { state, platform } = fixture();
