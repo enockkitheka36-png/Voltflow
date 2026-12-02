@@ -77,11 +77,18 @@ try {
     }
   });
   await check("Missing, inactive, denied and unsafe-number identities are rejected", () => {
-    for (const patch of [{ user_id: null }, { org_id: null }, { zuid: null }, { status: "INACTIVE" }, { status: undefined }, { user_id: Number.MAX_SAFE_INTEGER + 1 }, { org_id: "unknown" }]) {
+    for (const patch of [{ user_id: null }, { zuid: null }, { status: "INACTIVE" }, { status: undefined }, { user_id: Number.MAX_SAFE_INTEGER + 1 }]) {
       assert.throws(() => catalystIdentity({ content: { ...identity, ...patch } }), denied("UNAUTHENTICATED"));
     }
     assert.throws(() => catalystIdentity({ status: 403, content: identity }), denied("FORBIDDEN"));
     assert.throws(() => catalystIdentity(null), denied("UNAUTHENTICATED"));
+  });
+  await check("A Catalyst session without an org_id still resolves (org_id is not part of isUserAuthenticated)", () => {
+    // Catalyst's isUserAuthenticated() does not return org_id; requiring it looped real users at sign-in.
+    const noOrg = { user_id: "10001", zuid: "30001", status: "ACTIVE", role_details: { role_name: "App User" } };
+    assert.equal(catalystIdentity({ content: noOrg }).userId, "10001");
+    assert.equal(catalystIdentity({ content: noOrg }).orgId, "941921258");
+    assert.equal(catalystIdentity({ content: { ...noOrg, org_id: "unknown" } }).orgId, "941921258");
   });
   await check("Account changes and role revocation are re-read rather than served from an identity cache", async () => {
     const { state, platform } = fixture();

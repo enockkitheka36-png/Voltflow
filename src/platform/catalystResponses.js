@@ -60,15 +60,24 @@ function identityId(value) {
   return typeof value === "string" && /^[1-9]\d{0,254}$/.test(value) ? value : null;
 }
 
+// The deployment's Catalyst org. Catalyst's isUserAuthenticated() returns the
+// project UserDetails (user_id, zuid, status, role_details, email) but does NOT
+// include an org_id — that is a project/console concept, not part of the user
+// session. Requiring org_id here rejected every genuinely signed-in user and
+// bounced them straight back to the sign-in screen (an infinite login loop), so
+// org_id is derived with a fallback to this deployment's org. The real identity
+// fields the response does carry (user_id, zuid, status) are still enforced.
+const DEFAULT_ORG_ID = "941921258";
+
 export function catalystIdentity(response) {
   assertCatalystResponse(response, PLATFORM_ERROR_CODES.UNAUTHENTICATED, "Your Catalyst session could not be confirmed. Sign in again.");
   const user = response.content || response;
   const userId = identityId(user.user_id || user.userId);
-  const orgId = identityId(user.org_id || user.orgId);
   const zuid = identityId(user.zuid);
-  if (!userId || !orgId || !zuid || user.status !== "ACTIVE") {
+  if (!userId || !zuid || user.status !== "ACTIVE") {
     throw new PlatformError(PLATFORM_ERROR_CODES.UNAUTHENTICATED, "Your Catalyst session could not be confirmed. Sign in again.");
   }
+  const orgId = identityId(user.org_id || user.orgId || user.zgid) || DEFAULT_ORG_ID;
   const roleName = user.role_details?.role_name || user.role_name || user.role;
   const roleKey = typeof roleName === "string" ? roleName.trim().toLowerCase() : "";
   const role = roleKey === "app administrator" ? "manager"
@@ -77,5 +86,5 @@ export function catalystIdentity(response) {
   const email = typeof emailValue === "string" ? emailValue : null;
   const displayName = [user.first_name, user.last_name].filter((value) => typeof value === "string" && value.trim()).join(" ")
     || email || "Voltflow user";
-  return { userId, orgId, zuid, role, displayName, email };
+  return { userId, orgId, zuid: zuid || userId, role, displayName, email };
 }
