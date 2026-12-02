@@ -69,7 +69,8 @@
     "test:installation-design": "node scripts/installation-design-regression.mjs",
     "test:bill-estimate": "node scripts/bill-estimate-regression.mjs",
     "test:battery-discharge": "node scripts/battery-discharge-coherence-regression.mjs",
-    "test:payback-scenarios": "node scripts/payback-scenarios-regression.mjs"
+    "test:payback-scenarios": "node scripts/payback-scenarios-regression.mjs",
+    "test:qc-fuzz": "node scripts/qc-adversarial-fuzz.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

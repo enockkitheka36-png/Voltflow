@@ -672,7 +672,11 @@ export function procurementRowsToCsv(rows = []) {
   if (rows.length === 0) return "item,category,requiredQty,orderedQty,receivedQty,unit,supplier,unitCost,lineValue,status,linkedBoqItem";
   const headers = Object.keys(rows[0]);
   const esc = (v) => {
-    const s = String(v ?? "");
+    // Neutralise spreadsheet formula injection: a cell beginning with = + - @
+    // (or a tab/CR) is prefixed with a quote so Excel/Sheets treats it as text,
+    // not a live formula. Matches the guard in installationScheduleCsv().
+    let s = String(v ?? "");
+    if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [headers.join(","), ...rows.map((r) => headers.map((h) => esc(r[h])).join(","))].join("\n");
