@@ -78,8 +78,10 @@
 .vf-action-bar:first-child { margin-top: 0; padding-top: 0; border-top: none; }
 .vf-sticky-summary {
   position: sticky;
-  background: var(--bg-card);
-  border: 1px solid var(--border-medium);
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: saturate(160%) blur(12px);
+  backdrop-filter: saturate(160%) blur(12px);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
   padding: 1rem 1.15rem;
   box-shadow: var(--shadow-sm);
@@ -329,6 +331,16 @@
 
 .nav-item { transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease; }
 .nav-item:active { transform: scale(0.99); }
+
+/* Accessibility: honour the OS "reduce motion" setting everywhere */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 /* ── View-mode helpers (Phase 6) ──────────────────────────────────────── */
 .vf-viewmode-bar {
